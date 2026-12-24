@@ -1,10 +1,11 @@
 // Chiến đấu: quái hầm mỏ + zombie + ổ zombie. Vũ khí cận chiến & súng tự ngắm.
 import Phaser from 'phaser';
-import { TILE, MONSTERS, ITEMS } from './config.js';
+import { TILE, MONSTERS, ITEMS, TOOLS } from './config.js';
 import { state, ui, bus, changed, sfx, addItem, selected, toolLv, xp, toast, count } from './state.js';
 import { skillLv } from './skills.js';
 import { WEAPONS, ZOMBIES, ZOMBIE_DROPS, reduceInfection, zoneState } from './survival.js';
 import { nightFactor } from './fx.js';
+import { sightK } from './weather.js';
 
 // Vũ khí đang cầm (kiếm là công cụ, còn lại là vật phẩm)
 export function heldWeapon() {
@@ -14,8 +15,24 @@ export function heldWeapon() {
   return null;
 }
 
+// Vũ khí cho nút "Đánh": đang cầm thì dùng luôn; không thì món cầm gần nhất, rồi tới cận chiến mạnh nhất, súng còn đạn
+let lastWeapon = null;
+export function pickWeapon() {
+  const list = [];
+  if (state.hasSword) list.push({ key: 'tool:sword', id: 'sword', tex: TOOLS.sword.tex, frame: TOOLS.sword.frame });
+  for (const id of Object.keys(WEAPONS)) if (ITEMS[id] && count(id) > 0) list.push({ key: `item:${id}`, id, tex: ITEMS[id].tex, frame: ITEMS[id].frame });
+  const ready = (w) => !WEAPONS[w.id].gun || count(WEAPONS[w.id].ammo) > 0;
+  const held = list.find((w) => w.key === state.sel);
+  if (held) lastWeapon = held.key;
+  if (held && ready(held)) return held;
+  const rank = (w) => (WEAPONS[w.id].throw ? 0 : WEAPONS[w.id].gun ? 1 : 100 + WEAPONS[w.id].dmg);
+  return list.find((w) => w.key === lastWeapon && ready(w) && !WEAPONS[w.id].throw) || list.filter(ready).sort((a, b) => rank(b) - rank(a))[0] || null;
+}
+
 // giọng zombie: khổng lồ trầm, zombie chạy cao/gắt
-const ZPITCH = { walker: 1, runner: 1.18, brute: 0.72, soldier: 0.9 };
+const ZPITCH = { rat: 1.15, bat: 1.35, wolf: 1.12, bear: 0.62, walker: 1, runner: 1.18, brute: 0.72, soldier: 0.9 };
+// zombie lấy đà bao lâu trước khi vồ (ms) — khoảng để người chơi né hoặc đánh ngắt
+const WINDUP = { walker: 420, runner: 300, brute: 680, soldier: 360 };
 // chiều cao hình & độ cao mắt từng loại (tools/make_zombies_pa.py → zom_meta.json)
 let ZMETA = null;
 const zmeta = (s, type) => (ZMETA ||= s.cache.json.get('zom_meta') || {})[type] || { eye: 22, height: 30 };
@@ -57,21 +74,25 @@ export default class Combat {
   spawnZombie(type, tx, ty) {
     const cfg = ZOMBIES[type];
     const s = this.scene;
-    const sprite = this.group.create(tx * TILE + 8, (ty + 1) * TILE, `zom_${type}`, 32).setOrigin(0.5, 1);
+    // cùng loại nhưng nhiều kiểu quần áo cho đỡ giống nhau
+    const look = Phaser.Utils.Array.GetRandom({ walker: ['walker', 'walker2', 'walker3'], runner: ['runner', 'runner2'] }[type] || [type]);
+    const sprite = this.group.create(tx * TILE + 8, (ty + 1) * TILE, `zom_${look}`, 32).setOrigin(0.5, 1);
     const sc = cfg.scale || 1;
     sprite.setScale(sc);
+    sprite.setData('fly', !!cfg.fly);
     sprite.body.setSize(10, 8).setOffset(27, 55); // chân ở đáy khung 64x64
-    s.fx?.followShadow(sprite, 13 * sc, -1);
+    s.fx?.followShadow(sprite, cfg.shadow || 13 * sc, -1);
     const m = {
-      kind: 'monster', zombie: true, type, cfg, sprite,
+      kind: 'monster', zombie: true, type, look, cfg, sprite,
       hp: cfg.hp, maxHp: cfg.hp, next: 0, dir: { x: 0, y: 0 }, knockUntil: 0, aggro: 0,
       action: () => this.attackAction(m),
     };
-    sprite.play(`zom_${type}_idle_down`);
+    sprite.play(`zom_${look}_idle_${cfg.beast ? 'right' : 'down'}`);
+    if (cfg.beast) sprite.anims.setProgress(Math.random());
     // Mắt phát sáng trong bóng tối (nằm trên lớp tối)
     m.eyes = s.add.image(0, 0, 'fx_eyes').setDepth(9420).setBlendMode(Phaser.BlendModes.ADD).setTint(type === 'soldier' ? 0xfff0a0 : 0xffb090).setAlpha(0).setScale(sc);
     m.eyeGlow = s.add.image(0, 0, 'fx_glow').setDisplaySize(16 * sc, 9 * sc).setDepth(9419).setBlendMode(Phaser.BlendModes.ADD).setTint(type === 'soldier' ? 0xffc030 : 0xff2a10).setAlpha(0);
-    m.face = 'down';
+    m.face = cfg.beast ? (Math.random() < 0.5 ? 'left' : 'right') : 'down';
     this.monsters.push(m);
     s.movers.push(m);
     return m;
@@ -155,15 +176,20 @@ export default class Combat {
         d = Math.hypot(dx, dy) || 1;
       }
       let vx = 0, vy = 0;
-      const sight = m.zombie ? m.cfg.sight * (1 + night * 0.4) : 100;
+      const sight = m.zombie ? m.cfg.sight * (1 + night * 0.4) * sightK() : 100;
       const speed = (m.zombie ? m.cfg.speed * (1 + night * 0.25) : m.cfg.speed) * (st?.slow || 1);
       if (st?.hold) {
         if (dp < 220) this.chaseAt = time;
         sp.setVelocity(0, 0);
         m.face = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
-        if (!(time < m.attackUntil)) sp.anims.play(`zom_${m.type}_idle_${m.face}`, true);
-        const reach = 12 * (m.cfg.scale || 1);
-        if (dp < reach && time > this.invulnUntil) this.hurtPlayer(m, dxp, dyp, dp);
+        if (!(time < m.attackUntil)) sp.anims.play(`zom_${m.look}_idle_${m.face}`, true);
+        this.tryStrike(m, time, dp, dxp, dyp);
+        continue;
+      }
+      if (m.cfg.beast && this.beastMove(m, time, dp, dxp, dyp)) continue;
+      if (m.zombie && !m.cfg.beast && this.tryStrike(m, time, dp, dxp, dyp)) {
+        this.chaseAt = time;
+        sp.setVelocity(0, 0);
         continue;
       }
       const chasing = d < sight || time < m.aggro || !!st;
@@ -183,27 +209,159 @@ export default class Combat {
       }
       if (m.cfg.fly) vy += Math.sin(time / 180 + sp.x) * 10;
       sp.setVelocity(vx, vy);
-      const dir = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 'left' : 'right') : vy < 0 ? 'up' : 'down';
+      if (m.cfg.beast) this.spread(m);
+      const dir = m.cfg.beast ? (Math.abs(vx) < 4 ? m.face : vx < 0 ? 'left' : 'right') : Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 'left' : 'right') : vy < 0 ? 'up' : 'down';
       if (m.zombie) {
         m.face = dir;
         const moving = Math.abs(vx) + Math.abs(vy) > 2;
         if (!(time < m.attackUntil)) {
-          sp.anims.play(`zom_${m.type}_${moving ? '' : 'idle_'}${dir}`, true);
-          sp.anims.timeScale = Phaser.Math.Clamp(speed / 26, 0.6, 1.5);
+          sp.anims.play(`zom_${m.look}_${moving ? '' : 'idle_'}${dir}`, true);
+          sp.anims.timeScale = m.cfg.fly ? 1.6 : m.cfg.beast ? Phaser.Math.Clamp(Math.hypot(vx, vy) / 30, 0.7, 1.7) : Phaser.Math.Clamp(speed / 26, 0.6, 1.5);
         }
       } else sp.anims.play(`mon_${m.type}_${dir}`, true);
 
-      const reach = m.zombie ? 12 * (m.cfg.scale || 1) : 11;
-      if (dp < reach && time > this.invulnUntil) this.hurtPlayer(m, dxp, dyp, dp);
+      if (!m.zombie && dp < 11 && time > this.invulnUntil) this.hurtPlayer(m, dxp, dyp, dp);
     }
+  }
+
+  // Zombie vồ: vào tầm → khựng lại lấy đà (ngả cam, dấu !) → vồ. Trả về true khi đang lấy đà / đang vồ.
+  // Lùi ra, né (Shift) hoặc đánh trúng nó trong lúc lấy đà thì không bị cắn.
+  tryStrike(m, time, dp, dxp, dyp) {
+    const s = this.scene, sp = m.sprite;
+    const reach = 13 * (m.cfg.scale || 1) + (m.type === 'brute' ? 5 : 0);
+    if (m.windAt) {
+      if (time < m.windAt) return true;
+      m.windAt = 0;
+      m.coolUntil = time + 650;
+      m.attackUntil = time + 180;
+      sp.clearTint();
+      if (dp < reach + 7 && time > this.invulnUntil) this.hurtPlayer(m, dxp, dyp, dp);
+      return true;
+    }
+    if (time < (m.attackUntil || 0)) return true;
+    if (dp >= reach || time < (m.coolUntil || 0)) return false;
+    const wind = WINDUP[m.type] || 400;
+    m.windAt = time + wind;
+    m.attackUntil = m.windAt + 180;
+    m.face = Math.abs(dxp) > Math.abs(dyp) ? (dxp < 0 ? 'left' : 'right') : dyp < 0 ? 'up' : 'down';
+    sp.anims.play(`zom_${m.look}_attack_${m.face}`, true);
+    sp.anims.timeScale = 285 / (wind + 80);
+    sp.setTint(0xffa070);
+    const mark = s.add.text(sp.x, sp.y - zmeta(s, m.type).height - 6, '!', { fontFamily: 'VT323, monospace', fontSize: '56px', color: '#ffcf4a', stroke: '#2a0c0c', strokeThickness: 10 }).setOrigin(0.5, 1).setDepth(9600).setScale(0.1);
+    s.tweens.add({ targets: mark, scale: 0.3, duration: 110, ease: 'Back.easeOut' });
+    s.tweens.add({ targets: mark, alpha: 0, delay: wind - 60, duration: 120, onComplete: () => mark.destroy() });
+    sfx('zsnarl', 0.35, (ZPITCH[m.type] || 1) * 1.1, this.pan(sp.x));
+    return true;
+  }
+
+  // Thú nhiễm bệnh: rình → thu mình lấy đà (dấu !) → lao thẳng theo hướng đã nhắm → lượn quanh chờ lượt.
+  // Hướng lao bị khoá lúc lấy đà nên bước sang bên hoặc né (Shift) là hụt. Gấu lao trượt vào vách thì choáng.
+  beastMove(m, time, dp, dxp, dyp) {
+    const s = this.scene, sp = m.sprite, L = m.cfg.leap;
+    const frame = (n) => {
+      sp.anims.stop();
+      sp.setFrame((m.face === 'left' ? 10 : 11) * 8 + n);
+    };
+    if (m.stunUntil > time) {
+      sp.setVelocity(0, 0);
+      frame(2);
+      return true;
+    }
+    if (m.windAt) {
+      sp.setVelocity(0, 0);
+      const k = 1 - (m.windAt - time) / L.wind;
+      frame(k < 0.3 ? 0 : k < 0.6 ? 1 : 2);
+      if (time < m.windAt) return true;
+      m.windAt = 0;
+      sp.clearTint();
+      m.leapAt = time;
+      m.leapUntil = time + L.ms;
+      m.coolUntil = time + L.cool;
+      m.struck = false;
+      sfx(m.cfg.fly ? 'flap' : 'swing', 0.35, m.cfg.heavy ? 0.6 : 1, this.pan(sp.x));
+    }
+    if (m.leapUntil > time) {
+      this.chaseAt = time;
+      const t = (time - m.leapAt) / L.ms;
+      sp.setVelocity(m.aim.x * L.speed, m.aim.y * L.speed);
+      frame(t < 0.35 ? 3 : t < 0.75 ? 4 : 5);
+      if (!m.struck && dp < m.cfg.reach && time > this.invulnUntil) {
+        m.struck = true;
+        this.hurtPlayer(m, dxp, dyp, dp);
+      }
+      const b = sp.body.blocked, tc = sp.body.touching;
+      if (m.cfg.heavy && t > 0.12 && (b.left || b.right || b.up || b.down || tc.left || tc.right || tc.up || tc.down)) {
+        m.leapUntil = 0;
+        m.stunUntil = time + 1300;
+        s.cameras.main.shake(160, 0.006);
+        s.puff(Math.floor(sp.x / TILE), Math.floor(sp.y / TILE) - 1, 0xb8a890);
+        sfx('impact', 0.7, 0.7, this.pan(sp.x));
+      }
+      return true;
+    }
+    const chasing = dp < m.cfg.sight * sightK() || time < m.aggro;
+    if (chasing && dp < L.max && time > (m.coolUntil || 0)) {
+      m.aim = { x: dxp / (dp || 1), y: dyp / (dp || 1) };
+      if (Math.abs(dxp) > 2) m.face = dxp < 0 ? 'left' : 'right';
+      m.windAt = time + L.wind;
+      sp.setVelocity(0, 0).setTint(0xffa070);
+      this.warnMark(m, L.wind);
+      sfx(m.cfg.fly || m.type === 'rat' ? 'squeak' : 'growl', 0.4, ZPITCH[m.type], this.pan(sp.x));
+      return true;
+    }
+    // Vừa vồ xong: sói lượn vòng, dơi bay vọt ra xa, chuột lùi lại
+    if (chasing && !m.cfg.heavy && time < (m.coolUntil || 0) && dp < L.max + 10) {
+      m.side ||= Math.random() < 0.5 ? 1 : -1;
+      const out = dp < L.max * 0.75 ? -0.8 : 0.25, ux = dxp / (dp || 1), uy = dyp / (dp || 1);
+      const v = m.cfg.speed;
+      const vx = (ux * out - uy * m.side) * v, vy = (uy * out + ux * m.side) * v + (m.cfg.fly ? Math.sin(time / 120 + sp.x) * 16 : 0);
+      if (sp.body.blocked.left || sp.body.blocked.right || sp.body.blocked.up || sp.body.blocked.down) m.side *= -1;
+      sp.setVelocity(vx, vy);
+      this.spread(m);
+      if (Math.abs(vx) > 6 && time > (m.turnAt || 0)) (m.face = vx < 0 ? 'left' : 'right'), (m.turnAt = time + 250);
+      sp.anims.play(`zom_${m.look}_${m.face}`, true);
+      sp.anims.timeScale = m.cfg.fly ? 1.8 : 1.4;
+      this.chaseAt = time;
+      return true;
+    }
+    return false;
+  }
+
+  // Thú đi bầy không đứng chồng lên nhau
+  spread(m) {
+    const sp = m.sprite, min = (m.cfg.shadow || 13) * 1.1;
+    let x = 0, y = 0;
+    for (const o of this.monsters) {
+      if (o === m || !o.cfg.beast || !o.sprite.active) continue;
+      const dx = sp.x - o.sprite.x, dy = (sp.y - o.sprite.y) * 1.6, d = Math.hypot(dx, dy);
+      if (d >= min) continue;
+      const k = (1 - d / min) * 40;
+      x += d ? (dx / d) * k : k;
+      y += d ? (dy / d) * k : 0;
+    }
+    sp.body.velocity.x += x;
+    sp.body.velocity.y += y;
+  }
+
+  // Dấu ! báo sắp bị vồ
+  warnMark(m, wind) {
+    const s = this.scene, sp = m.sprite;
+    const mark = s.add.text(sp.x, sp.y - zmeta(s, m.type).height - 6, '!', { fontFamily: 'VT323, monospace', fontSize: '56px', color: '#ffcf4a', stroke: '#2a0c0c', strokeThickness: 10 }).setOrigin(0.5, 1).setDepth(9600).setScale(0.1);
+    s.tweens.add({ targets: mark, scale: 0.3, duration: 110, ease: 'Back.easeOut' });
+    s.tweens.add({ targets: mark, alpha: 0, delay: Math.max(80, wind - 60), duration: 120, onComplete: () => mark.destroy() });
+  }
+
+  // Tiếng ở bên trái / phải người chơi thì kêu ở tai trái / phải
+  pan(x) {
+    return Phaser.Math.Clamp((x - this.scene.player.x) / 170, -0.8, 0.8);
   }
 
   placeEyes(m, time) {
     const sp = m.sprite, sc = m.cfg.scale || 1;
     const dark = this.scene.mapId === 'mine' ? 0.9 : this.scene.fx?.darkness || 0;
     const a = m.face === 'up' ? 0 : Phaser.Math.Clamp((dark - 0.2) * 2.2, 0, 1) * (0.85 + Math.sin(time / 260 + sp.x) * 0.15);
-    const side = m.face === 'left' ? -1 : m.face === 'right' ? 1 : 0;
-    const x = sp.x + side * 3 * sc, y = sp.y - zmeta(this.scene, m.type).eye * sc;
+    const side = m.cfg.fly ? 0 : m.face === 'left' ? -1 : m.face === 'right' ? 1 : 0;
+    const x = sp.x + side * (zmeta(this.scene, m.look).eyeX ?? 3) * sc, y = sp.y - zmeta(this.scene, m.look).eye * sc;
     m.eyes.setTexture(side ? 'fx_eye' : 'fx_eyes').setPosition(Math.round(x), Math.round(y)).setAlpha(a);
     m.eyeGlow.setPosition(x, y).setAlpha(a * 0.9);
   }
@@ -215,8 +373,6 @@ export default class Combat {
     sfx('hurt', 0.5);
     if (m.zombie) {
       sfx('zbite', 0.6, ZPITCH[m.type] || 1);
-      m.attackUntil = s.time.now + 420; // diễn động tác vồ
-      m.sprite.anims.play(`zom_${m.type}_attack_${m.face || 'down'}`, true);
     }
     bus.emit('hurtFlash');
     s.burst(s.player.x, s.player.y - 14, 'fx_blood', 6, 0xffffff, 12, 10, 420);
@@ -241,7 +397,7 @@ export default class Combat {
   }
 
   aimPoint(m) {
-    return { x: m.sprite.x, y: m.zombie ? m.sprite.y - zmeta(this.scene, m.type).height * 0.4 * (m.cfg.scale || 1) : m.nest ? m.sprite.y - 16 : m.sprite.y };
+    return { x: m.sprite.x, y: m.zombie ? m.sprite.y - (m.cfg.aim ?? zmeta(this.scene, m.look).height * 0.4 * (m.cfg.scale || 1)) : m.nest ? m.sprite.y - 16 : m.sprite.y };
   }
 
   // Nút tấn công: tự ngắm zombie gần nhất. Trả về true nếu đã xử lý.
@@ -421,7 +577,7 @@ export default class Combat {
     m.hp -= dmg;
     const p = this.aimPoint(m);
     if (m.zombie) {
-      sfx('zhit', 0.45, ZPITCH[m.type] || 1);
+      sfx('zhit', 0.45, ZPITCH[m.type] || 1, this.pan(m.sprite.x));
       sfx('impact', crit ? 0.7 : 0.5);
     } else sfx('monster', 0.4);
     m.sprite.setTintFill(crit ? 0xffe08a : 0xffffff);
@@ -430,9 +586,13 @@ export default class Combat {
     const sc = m.cfg.scale || 1;
     s.tweens.add({ targets: m.sprite, scaleX: { from: sc * 1.25, to: sc }, scaleY: { from: sc * 0.8, to: sc }, duration: 200, ease: 'Back.easeOut' });
     if (!m.nest) {
-      m.knockUntil = s.time.now + 160;
+      // đánh trúng lúc nó đang lấy đà → ngắt đòn (zombie khổng lồ không bị ngắt)
+      if (m.cfg.beast && !m.cfg.heavy) m.leapUntil = 0;
+      if (m.windAt && m.type !== 'brute' && !m.cfg.heavy) (m.windAt = 0), (m.attackUntil = 0), (m.coolUntil = s.time.now + 450);
       m.aggro = s.time.now + 8000;
-      m.sprite.setVelocity(f.x * (crit ? 240 : 160), f.y * (crit ? 240 : 160));
+      const heavy = m.cfg.heavy; // gấu: không bị đẩy lùi
+      if (!heavy) m.knockUntil = s.time.now + 160;
+      if (!heavy) m.sprite.setVelocity(f.x * (crit ? 240 : 160), f.y * (crit ? 240 : 160));
     }
     if (m.zombie && !m.bar) this.hpBar(m);
     this.impactFx(p.x, p.y, f, crit, m.zombie || m.nest);
@@ -489,7 +649,7 @@ export default class Combat {
     s.tweens.add({ targets: t, scale: 0.28, duration: 140, ease: 'Back.easeOut' });
     s.tweens.add({ targets: t, y: y - (crit ? 22 : 16), x: x + Phaser.Math.Between(-6, 6), alpha: 0, delay: 260, duration: 600, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
     if (crit) {
-      const c = s.add.text(x, y - 12, 'CHÍ MẠNG', { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '32px', color: '#ffe08a', stroke: '#2a0c0c', strokeThickness: 6 }).setOrigin(0.5).setDepth(9600).setScale(0.25);
+      const c = s.add.text(x, y - 12, 'CHÍ MẠNG', { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '32px', color: '#ffe08a', stroke: '#2a0c0c', strokeThickness: 6 }).setOrigin(0.5).setDepth(9600).setScale(s.txtK);
       s.tweens.add({ targets: c, y: c.y - 14, alpha: 0, delay: 300, duration: 700, onComplete: () => c.destroy() });
     }
   }
@@ -497,12 +657,22 @@ export default class Combat {
   // Tiếng zombie: gầm lên khi vừa phát hiện người chơi, rên rỉ khi lang thang (to/nhỏ theo khoảng cách)
   voice(m, chasing, dp, time) {
     const near = Phaser.Math.Clamp(1 - dp / 260, 0, 1);
-    if (chasing && !m.chasing && near > 0) sfx('zsnarl', 0.25 + 0.4 * near, ZPITCH[m.type] || 1);
+    if (m.cfg.beast) {
+      const small = m.cfg.fly || m.type === 'rat', p = ZPITCH[m.type] || 1, pan = this.pan(m.sprite.x);
+      if (chasing && !m.chasing && near > 0) sfx(m.type === 'wolf' ? 'howl' : small ? 'squeak' : 'growl', 0.25 + 0.3 * near, m.type === 'wolf' ? 1 : p, pan);
+      m.chasing = chasing;
+      if (time > (m.nextMoan ||= time + Phaser.Math.Between(1500, 6000))) {
+        m.nextMoan = time + Phaser.Math.Between(4000, 10000);
+        if (near > 0.1) sfx(small ? 'squeak' : 'growl', 0.1 + 0.25 * near, p, pan);
+      }
+      return;
+    }
+    if (chasing && !m.chasing && near > 0) sfx('zsnarl', 0.25 + 0.4 * near, ZPITCH[m.type] || 1, this.pan(m.sprite.x));
     m.chasing = chasing;
     if (!m.nextMoan) m.nextMoan = time + Phaser.Math.Between(1500, 6000);
     if (time > m.nextMoan) {
       m.nextMoan = time + Phaser.Math.Between(chasing ? 3500 : 6000, chasing ? 7000 : 12000);
-      if (near > 0.05) sfx(chasing && Math.random() < 0.4 ? 'groan' : 'zmoan', 0.12 + 0.35 * near, ZPITCH[m.type] || 1);
+      if (near > 0.05) sfx(chasing && Math.random() < 0.4 ? 'groan' : 'zmoan', 0.12 + 0.35 * near, ZPITCH[m.type] || 1, this.pan(m.sprite.x));
     }
   }
 
@@ -522,8 +692,8 @@ export default class Combat {
       s.tweens.add({ targets: pool, scaleX: 3.2, scaleY: 2.6, duration: 900, ease: 'Quad.easeOut' });
       s.tweens.add({ targets: pool, alpha: 0, delay: 9000, duration: 3000, onComplete: () => pool.destroy() });
       const left = f.x < 0 || (f.x === 0 && m.face === 'left');
-      const body = s.add.sprite(x, y, `zom_${m.type}`, (left ? 13 : 12) * 8).setOrigin(0.5, 1).setScale(sc).setDepth(y - 1);
-      body.play(left ? `zom_${m.type}_die_left` : `zom_${m.type}_die`);
+      const body = s.add.sprite(x, y, `zom_${m.look}`, (left ? 13 : 12) * 8).setOrigin(0.5, 1).setScale(sc).setDepth(y - 1);
+      body.play(left ? `zom_${m.look}_die_left` : `zom_${m.look}_die`);
       s.tweens.add({ targets: body, x: x + f.x * 6, duration: 300, ease: 'Quad.easeOut' });
       s.tweens.add({ targets: body, alpha: 0, delay: 2200, duration: 900, onComplete: () => body.destroy() });
       this.impactFx(x, y - 12, f, true, true);
@@ -551,17 +721,22 @@ export default class Combat {
       return;
     }
     if (m.zombie) {
-      sfx('zdie', 0.5);
+      sfx(m.cfg.beast ? (m.cfg.fly || m.type === 'rat' ? 'squeak' : 'growl') : 'zdie', 0.5, m.cfg.beast ? (ZPITCH[m.type] || 1) * 0.8 : 1);
       if (m.raid && state.raid?.log) {
         state.raid.log.kills++;
         state.raid.log.myKills++;
       }
       this.splat(x, y, true);
       const z = this.zone && zoneState(this.zone);
+      if (m.cfg.beast) {
+        state.stats = state.stats || {};
+        state.stats.beasts = (state.stats.beasts || 0) + 1;
+        if (s.mapId === 'quarry') state.quarry.hunt = (state.quarry.hunt || 0) + 1; // hôm nay bớt con đó
+      }
       if (z) z.kills = (z.kills || 0) + 1;
       if (this.zone) reduceInfection(this.zone, m.type === 'brute' ? 5 : 1.5);
       state.stats = state.stats || {};
-      state.stats.zombies = (state.stats.zombies || 0) + 1;
+      if (!m.cfg.beast) state.stats.zombies = (state.stats.zombies || 0) + 1;
       const [a, b] = m.cfg.xu;
       const coins = a + Math.floor(Math.random() * (b - a + 1));
       state.coins += coins;

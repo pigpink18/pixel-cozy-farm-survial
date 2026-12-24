@@ -51,7 +51,8 @@ function layout() {
 // Bề ngang game theo tỉ lệ khung (cao cố định 540); ?fixed giữ 960 khi chạy thử tự động
 export function pickWidth(aspect) {
   if (/[?&]fixed/.test(location.search)) return 960;
-  return Math.round(Math.min(1200, Math.max(960, 540 * aspect)));
+  // bội của 12 (= 2 × zoom 3 trong nhà, 2 × zoom 2 ngoài trời): tâm camera rơi đúng điểm ảnh, không lộ sọc đen giữa các ô đất
+  return Math.round(Math.min(1200, Math.max(960, 540 * aspect)) / 12) * 12;
 }
 
 // Kích thước khung game (chưa xoay): dài x ngắn — main.js dùng để chọn bề ngang game cho vừa

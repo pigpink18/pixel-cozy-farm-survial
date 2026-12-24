@@ -1,4 +1,5 @@
 Toàn bộ nhạc nền, tiếng hiệu ứng và tiếng môi trường của Ashen Acre do máy tự tạo bằng code
 (không dùng file âm thanh bên ngoài) — thuộc về dự án, dùng tự do.
   tools/make_music.py  → music/*.m4a   (nhạc chill kiểu lo-fi)
+  tools/make_music_world.py  → music/*.m4a   (màn tựa, mùa, mưa, tiệm, hầm mỏ, đánh nhau; giai điệu viết tay)
   tools/make_sfx.py    → sfx/*.wav, amb/*.wav

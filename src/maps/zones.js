@@ -33,7 +33,7 @@ export function populateZone(s, zoneId, isFree, nests = []) {
   });
   if (!state.zoneSeen?.[zoneId]) {
     state.zoneSeen = { ...(state.zoneSeen || {}), [zoneId]: true };
-    s.time.delayedCall(700, () => toast(`${Z.name} — vùng zombie! Cầm vũ khí, bấm Làm để đánh`));
+    s.time.delayedCall(700, () => toast(`${Z.name} — vùng zombie! ${s.inputMode === 'touch' ? 'Bấm nút đỏ để đánh, nút xanh để né' : 'Cầm vũ khí, bấm Space để đánh, Shift để né'}`));
     s.time.delayedCall(4200, () => toast('Phá hết ổ zombie để giải phóng vùng này'));
   } else if (z.infection > 0) s.time.delayedCall(500, () => toast(`${Z.name} — độ nhiễm ${Math.round(z.infection)}%`));
 }
@@ -46,6 +46,7 @@ export function container(s, type, tx, ty, o = {}) {
   if (o.flip) img.setFlipX(true);
   const w = o.w || 1, rows = o.rows || 1;
   s.fx.shadow(img.x, (ty + 1) * TILE - 1, Math.min(img.width + 2, w * TILE + 6));
+  s.fx.cast(img);
   s.addWall(tx * TILE + 2, (ty - rows + 1) * TILE + 4, w * TILE - 4, rows * TILE - 6);
   for (let dx = 0; dx < w; dx++) for (let dy = 0; dy < rows; dy++) s.blocked.add(key(tx + dx, ty - dy));
   const k = o.key || lootKey(s.mapId, tx, ty);

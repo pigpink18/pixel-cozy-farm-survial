@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { loadLookAssets, applyLook } from '../heroLook.js';
 import { OBJECT_FRAMES, NINJA_FRAMES, NPCS, ANIMALS, MONSTERS, FISH } from '../config.js';
 import { makeUiTextures, FONT } from '../ui/theme.js';
 import { state } from '../state.js';
@@ -46,6 +47,8 @@ const PIXEL_ART = {
   },
 };
 
+const ZOMBIE_LOOKS = ['walker', 'walker2', 'walker3', 'runner', 'runner2', 'brute', 'soldier', 'wolf', 'bear', 'rat', 'bat'];
+
 export default class BootScene extends Phaser.Scene {
   constructor() {
     super('Boot');
@@ -64,20 +67,31 @@ export default class BootScene extends Phaser.Scene {
     sheet('items', TW + 'items.png');
     // Farmer Pack (Pyong Hoo): nông dân 32x32, ô nền & cây trồng 16x16, vật nuôi
     sheet('fp_farmer', FP + 'farmer.png', 32, 32);
-    // Nhân vật chính: Pixel Crawler Body_A (Anokolisa) đã tô quần áo — tools/make_hero.py
-    sheet('hero', 'assets/hero/hero.png', 64, 64);
+    // Nhân vật chính: 1 trong 4 người sống sót (src/heroLook.js, tools/make_survivors.py)
+    loadLookAssets(this.load);
     // Cây trồng từ Pixel Crawler + Farm RPG — tools/make_crops_pack.py
     sheet('crop_plants', 'assets/crops/plants.png', 16, 32);
     sheet('crop_items', 'assets/crops/items.png');
     sheet('pc_grass', 'assets/pc/grass.png'); // tools/make_terrain_pc.py: 0–3 cỏ trơn, 4–7 cỏ có hoa
     // tools/make_nature_pc.py: cây theo mùa (kiểu*4+mùa), cỏ dại/gốc cây, đá/cành khô
     sheet('pc_trees', 'assets/pc/trees.png', 40, 80);
+    this.load.atlas('trees2', 'assets/pc/trees2.png', 'assets/pc/trees2.json'); // sồi, bạch dương, liễu, thông, bụi — tools/make_trees2.py
+    sheet('pc_stumps', 'assets/pc/stumps.png', 24, 24); // gốc cây khớp với thân — tools/make_trunks.py
     sheet('pc_bushes', 'assets/pc/bushes.png');
-    sheet('pc_tufts', 'assets/pc/tufts.png', 16, 14); // cỏ mép đường — tools/make_tufts.py
+    sheet('pc_tufts', 'assets/pc/tufts2.png', 16, 14); // bụi cỏ xanh / khô / cháy (6 khung mỗi loại) — tools/make_ground.py
+    this.load.atlas('village', 'assets/village/village.png', 'assets/village/village.json'); // nhà dân, cửa hàng, nhà hoang, đuốc — tools/make_village.py
+    for (const k of ['sky', 'ground', 'crops', 'logo', 'ribbon']) this.load.image(`title_${k}`, `assets/title/${k}.png`); // màn tựa — tools/make_title.py
+    for (const k of ['green', 'brown', 'red']) this.load.image(`btn_${k}`, `assets/title/btn_${k}.png`);
+    this.load.image('pc_groundmat', 'assets/pc/groundmat.png'); // chất liệu nền cỏ, trộn ở src/ground.js
     sheet('pc_nature', 'assets/pc/nature.png');
+    this.load.atlas('items24', 'assets/icons/items24.png', 'assets/icons/items24.json'); // icon nét cho giao diện — tools/make_items48.py
+    this.load.atlas('flora', 'assets/flora/flora.png', 'assets/flora/flora.json'); // hoa, lá, nấm, đá, cành khô — tools/make_flora.py
+    this.load.atlas('touch', 'assets/ui/touch.png', 'assets/ui/touch.json'); // nút điều khiển điện thoại — tools/make_touch.py
     sheet('pc_bushes2', 'assets/pc/bushes2.png', 32, 32); // bụi hái lượm — tools/make_bushes_pc.py
     for (const k of ['grass', 'sand', 'sea', 'rock_a', 'rock_b', 'rock_c', 'rock_d', 'deadtree', 'bush']) this.load.image(`intro_${k}`, `assets/intro/${k}.png`); // tools/make_intro_pc.py
-    for (const k of ['house', 'chest', 'workbench']) this.load.image(`pc_${k}`, `assets/pc/${k}.png`); // tools/make_buildings_pc.py
+    for (const k of ['chest', 'workbench']) this.load.image(`pc_${k}`, `assets/pc/${k}.png`);
+    this.load.image('pc_house', 'assets/pc/house_worn.png'); // nhà vá tôn, ván — tools/make_village.py
+    // tools/make_buildings_pc.py
     for (const k of ['coop', 'barn', 'coop_site', 'barn_site']) this.load.image(`pc_${k}`, `assets/pc/${k}.png`); // tools/make_pens_pc.py
     this.load.atlas('icons', 'assets/icons/icons.png', 'assets/icons/icons.json'); // icon vật phẩm kiểu Pixel Crawler — tools/make_icons.py
     sheet('fp_tiles', FP + 'tiles.png');
@@ -94,7 +108,6 @@ export default class BootScene extends Phaser.Scene {
     sheet('fp_crops2', FP + 'crops2.png'); // tools/make_crops.py: khoai tây, bí ngô, đậu que // vẽ bằng tools/make_soil.py: 0–2 đất khô, 3–5 đất ướt
     sheet('floor', NJ + 'floor.png');
     this.load.image('objects', TW + 'objects.png');
-    this.load.image('portrait', FP + 'portrait.png');
     this.load.image('nhouse', NJ + 'house.png');
     this.load.image('nature', NJ + 'nature.png');
     this.load.image('element', NJ + 'element.png');
@@ -105,8 +118,6 @@ export default class BootScene extends Phaser.Scene {
       this.load.image(`food_${f}`, `${NJ}food/${f}.png`);
     this.load.image('tool_rod', `${NJ}items/rod.png`);
     this.load.image('food_lifepot', `${NJ}food/lifepot.png`);
-    sheet('interior', 'assets/interior/interior.png');
-    sheet('twfurn', TW + 'furniture.png');
     for (const q of ['geode', 'geode_ice', 'geode_fire', 'boulder', 'anvil', 'cart', 'crystal', 'rail', 'door']) this.load.image(`q_${q}`, `assets/quarry/${q}.png`); // tools/make_quarry.py
     for (const c of ['floor0', 'floor1', 'floor2', 'floor3', 'wall_top', 'wall_face', 'edge_l', 'edge_r', 'edge_t', 'beam', 'stalagmite', 'pebbles', 'puddle', 'crate', 'rubble']) this.load.image(`cave_${c}`, `assets/cave/${c}.png`); // tools/make_bunker.py
     for (const o of ['ore_copper', 'ore_iron', 'ore_gold', 'ore_gem']) this.load.image(o, `assets/cave/${o}.png`); // đống phế liệu & két sắt
@@ -117,16 +128,17 @@ export default class BootScene extends Phaser.Scene {
     this.load.atlas('surv', 'assets/surv/surv.png', 'assets/surv/surv.json'); // tools/make_survival.py
     this.load.atlas('pa', 'assets/pa/pa.png', 'assets/pa/pa.json'); // tools/make_pa_props.py (bãi phế liệu)
     for (const f of [0, 1]) this.load.image(`nest_pa${f}`, `assets/surv/nest_pa${f}.png`); // ổ zombie
-    for (const z of ['walker', 'runner', 'brute', 'soldier']) sheet(`zom_${z}`, `assets/zombie/zom_${z}.png`, 64, 64); // tools/make_zombies_pa.py
+    for (const z of ZOMBIE_LOOKS) sheet(`zom_${z}`, `assets/zombie/zom_${z}.png`, 64, 64); // tools/make_zombies_rig.py, thú: make_beasts.py
+    this.load.atlas('mine', 'assets/mine/mine.png', 'assets/mine/mine.json'); // tools/make_mine_pc.py (bãi mỏ, hang)
     this.load.json('zom_meta', 'assets/zombie/zom_meta.json');
     this.load.atlas('props', 'assets/props/props.png', 'assets/props/props.json'); // tools/make_props.py
     this.load.atlas('furn', 'assets/furn/furn.png', 'assets/furn/furn.json'); // nội thất trang trí (tools/make_furniture.py)
     for (const g of ['barcopper', 'bariron', 'bargold', 'gemgreen', 'gempurple', 'gemyellow', 'gemred']) this.load.image(g, `${NJ}items/${g}.png`);
 
-    for (const p of ['counter', 'shelf', 'crate', 'barrel', 'sack', 'window', 'planks', 'bench']) this.load.image(`shop_${p}`, `${FP}shop_${p}.png`);
-    // NPC cùng cỡ & phong cách với nhân vật chính (tạo bằng tools/make_npcs.py)
+    for (const p of ['crate', 'barrel']) this.load.image(`shop_${p}`, `${FP}shop_${p}.png`);
+    // NPC cùng cỡ & phong cách với nhân vật chính (tools/make_villagers.py)
     for (const id of Object.keys(NPCS)) {
-      sheet(`npc_${id}`, `${FP}npc_${id}.png`, 32, 32);
+      sheet(`npc_${id}`, `${FP}npc_${id}.png`, 96, 96);
       this.load.image(`face_${id}`, `${FP}npc_${id}_face.png`);
     }
     for (const id of Object.keys(ANIMALS)) {
@@ -165,9 +177,10 @@ export default class BootScene extends Phaser.Scene {
     // Hầm mỏ: lửa đuốc & dung nham
     this.anims.create({ key: 'cave_torch', frames: this.anims.generateFrameNumbers('cave_torch', { start: 0, end: 1 }), frameRate: 6, repeat: -1 });
     this.anims.create({ key: 'cave_lava', frames: this.anims.generateFrameNumbers('cave_lava', { start: 0, end: 1 }), frameRate: 2, repeat: -1 });
-    // Nhân vật chính (hero.png): mỗi động tác 3 hàng (xuống, lên, ngang-nhìn-phải), 8 cột
-    const HERO_ROWS = ['walk', 'idle', 'crush', 'slice', 'water', 'collect', 'pierce', 'fish', 'hit', 'death', 'run'];
-    const HERO_N = { walk: 6, idle: 4, hit: 4, run: 6, slice: 7 };
+    applyLook(this, state.look); // tạo texture 'hero' + 'portrait'
+    // Nhân vật chính: mỗi động tác 3 hàng (xuống, lên, ngang-nhìn-phải), 8 cột
+    const HERO_ROWS = ['walk', 'idle', 'hoe', 'pick', 'axe', 'water', 'collect', 'blade', 'bat', 'hit', 'death', 'run'];
+    const HERO_N = { idle: 4, pick: 6, axe: 6, collect: 7, blade: 6, bat: 6, hit: 4, death: 6 };
     const VIEWS = ['front', 'back', 'side'];
     HERO_ROWS.forEach((a, i) =>
       VIEWS.forEach((v, j) => {
@@ -186,22 +199,24 @@ export default class BootScene extends Phaser.Scene {
     // NPC: cột = hướng (xuống, lên, trái, phải), hàng = khung đi bộ
     // NPC: hàng 0–3 đi bộ (xuống/lên/trái/phải), hàng 4–7 đứng yên — giống nhân vật chính
     for (const id of Object.keys(NPCS)) {
-      const nrow = (r, rate) => ({ frames: this.anims.generateFrameNumbers(`npc_${id}`, { start: r * 4, end: r * 4 + 3 }), frameRate: rate, repeat: -1 });
+      for (const k of [`npc_${id}`, `face_${id}`]) this.textures.get(k).setFilter(Phaser.Textures.FilterMode.LINEAR);
+      const nrow = (r, rate) => ({ frames: this.anims.generateFrameNumbers(`npc_${id}`, { start: r * 8, end: r * 8 + (r < 4 ? 7 : 3) }), frameRate: rate, repeat: -1 });
       ['down', 'up', 'left', 'right'].forEach((dir, i) => {
-        this.anims.create({ key: `npc_${id}_${dir}`, ...nrow(i, 8) });
+        this.anims.create({ key: `npc_${id}_${dir}`, ...nrow(i, 12) });
         this.anims.create({ key: `npc_${id}_idle_${dir}`, ...nrow(4 + i, 3) });
       });
     }
     for (const id of ['chicken', 'pig', 'cow'])
       this.anims.create({ key: `animal_${id}_walk`, frames: this.anims.generateFrameNumbers(`fp_${id}`, { start: 0, end: 3 }), frameRate: 6, repeat: -1 });
 
-    // Zombie (PostApocalypse pack, tools/make_zombies_pa.py): khung 64x64, 8 cột — đi / đứng / vồ / ngã
+    this.anims.create({ key: 'smelter', frames: [0, 1, 2, 3].map((i) => ({ key: 'mine', frame: `smelter${i}` })), frameRate: 6, repeat: -1 });
+    // Zombie (tools/make_zombies_rig.py): khung 64x64, 8 cột — đi / đứng / vồ / ngã
     const ZM = this.cache.json.get('zom_meta') || {};
-    for (const z of ['walker', 'runner', 'brute', 'soldier']) {
+    for (const z of ZOMBIE_LOOKS) {
       const m = ZM[z] || { walk: 6, idle: 6, attack: 4, death: 6 };
       const row = (r, n, rate, repeat) => ({ frames: this.anims.generateFrameNumbers(`zom_${z}`, { start: r * 8, end: r * 8 + n - 1 }), frameRate: rate, repeat });
       ['down', 'up', 'left', 'right'].forEach((dir, i) => {
-        this.anims.create({ key: `zom_${z}_${dir}`, ...row(i, m.walk, z === 'runner' ? 12 : 8, -1) });
+        this.anims.create({ key: `zom_${z}_${dir}`, ...row(i, m.walk, z.startsWith('runner') ? 12 : 8, -1) });
         this.anims.create({ key: `zom_${z}_idle_${dir}`, ...row(4 + i, m.idle, 6, -1) });
         this.anims.create({ key: `zom_${z}_attack_${dir}`, ...row(8 + i, m.attack, 14, 0) });
       });
@@ -215,7 +230,8 @@ export default class BootScene extends Phaser.Scene {
       );
 
     // Ván mới: chiếu đoạn mở đầu; đang dở phần tham quan làng thì quay lại làng
-    if (['start', 'cliff', 'beach'].includes(state.intro)) this.scene.start('Intro'); // đang dở đoạn phim → xem lại từ màn tựa
+    if (!/[?&]nointro/.test(location.search)) this.scene.start('Intro'); // luôn qua màn tựa: Chơi tiếp / Ván mới (và mở khoá âm thanh)
+    else if (['start', 'cliff', 'beach'].includes(state.intro)) this.scene.start('Intro');
     else if (state.intro === 'tour') this.scene.start('World', { map: 'village', tour: true });
     else this.scene.start('World', { map: 'farm' });
   }

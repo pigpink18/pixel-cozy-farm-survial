@@ -1,5 +1,6 @@
 // Bên trong chuồng gà / chuồng gia súc: sàn rơm, máng ăn (cho cả đàn ăn), ổ đẻ / thùng sữa (nhặt hết
 // sản phẩm 1 lần), biển "Dời chuồng". Ban đêm (19h–6h) vật nuôi vào chuồng ngủ, ban ngày ra sân.
+import { roomFrame } from './room.js';
 import { TILE, ANIMALS, ITEMS, BUILDINGS } from '../config.js';
 import { state, toast, sfx, changed, addItem, roomFor, xp } from '../state.js';
 import { farmXp } from '../hayday.js';
@@ -16,7 +17,6 @@ export const animalsIndoors = () => {
 export function buildPenInside(s, id) {
   const H = PEN_IN;
   const isCoop = id === 'coop';
-  s.add.rectangle(0, 0, s.worldW, s.worldH, 0x1d1d27).setOrigin(0).setDepth(-1000);
   s.add.tileSprite(TILE, 0, (H.w - 2) * TILE, 2 * TILE, 'furn', 'wall_wood').setOrigin(0).setDepth(-950);
   s.add.tileSprite(TILE, 2 * TILE, (H.w - 2) * TILE, (H.h - 3) * TILE, 'furn', 'floor_wood').setOrigin(0).setDepth(-960).setTint(0xd8c090);
   // rơm rải sàn (vị trí giả ngẫu nhiên cố định) + kiện rơm ở góc
@@ -32,16 +32,7 @@ export function buildPenInside(s, id) {
     s.add.image(x * TILE + 8, (y + 1) * TILE, 'props', 'haybale').setOrigin(0.5, 1).setDepth((y + 1) * TILE - 1);
     s.addWall(x * TILE + 1, y * TILE + 4, TILE - 2, TILE - 6);
   }
-  const edge = 0x3a2416;
-  s.add.rectangle(0, 0, TILE, s.worldH, edge).setOrigin(0).setDepth(-930);
-  s.add.rectangle(s.worldW - TILE, 0, TILE, s.worldH, edge).setOrigin(0).setDepth(-930);
-  s.add.rectangle(0, s.worldH - TILE, s.worldW, TILE, edge).setOrigin(0).setDepth(-930);
-  s.add.rectangle(H.door.x * TILE, H.door.y * TILE, TILE, TILE, 0x8a5a34).setOrigin(0).setDepth(-925);
-  s.addWall(0, 0, s.worldW, 2 * TILE);
-  s.addWall(0, 0, TILE, s.worldH);
-  s.addWall(s.worldW - TILE, 0, TILE, s.worldH);
-  s.addWall(0, s.worldH - TILE, H.door.x * TILE, TILE);
-  s.addWall((H.door.x + 1) * TILE, s.worldH - TILE, s.worldW, TILE);
+  roomFrame(s, H.w, H.h, H.door);
   s.exits.set(key(H.door.x, H.door.y), { map: 'farm', spawn: s.houseBack || { x: 22, y: 10 } });
 
   const mine = () => state.animals.filter((a) => ANIMALS[a.type].house === id);
@@ -112,7 +103,7 @@ export function buildPenInside(s, id) {
 
   // 3. Biển "Dời chuồng" cạnh cửa ra
   const sx = H.door.x + 2, sy = H.h - 2;
-  s.add.image(sx * TILE + 8, (sy + 1) * TILE, 'nature', 'sign').setOrigin(0.5, 1).setDepth((sy + 1) * TILE);
+  s.add.image(sx * TILE + 8, (sy + 1) * TILE, 'flora', 'sign').setOrigin(0.5, 1).setDepth((sy + 1) * TILE);
   s.addWall(sx * TILE + 3, sy * TILE + 8, 10, 8);
   s.statics.set(key(sx, sy), () => ({
     label: `Dời ${BUILDINGS[id].name} sang chỗ khác`,

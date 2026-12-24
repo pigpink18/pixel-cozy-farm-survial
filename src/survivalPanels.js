@@ -9,7 +9,7 @@ const baseIcon = (id) => (ITEMS[BASE_ICON[id]] ? icon(BASE_ICON[id]) : { tex: 's
 
 export const basePanel = {
   title: 'Căn cứ — nâng cấp công trình',
-  rowH: 76,
+  rowH: 86,
   rows() {
     const lvB = baseLv('bench');
     const rows = [lvB

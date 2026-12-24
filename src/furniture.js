@@ -11,74 +11,82 @@ import { state, count, addItem } from './state.js';
 // cat: nhóm hiển thị trong cửa hàng & thanh trang trí
 export const FURN = {
   // --- có sẵn trong nhà (dời được) ---
-  bed_basic: { name: 'Giường gỗ', frame: 'bed_basic', fw: 1, fh: 2, kind: 'floor', price: 300, use: 'sleep', cat: 'bed' },
-  table_basic: { name: 'Bàn ăn đỏ', frame: 'table_basic', fw: 2, fh: 1, kind: 'floor', price: 250, cat: 'table' },
+  bed_basic: { name: 'Giường gỗ', frame: 'bed_basic', fw: 2, fh: 2, kind: 'floor', price: 300, use: 'sleep', cat: 'bed' },
+  table_basic: { name: 'Bàn ăn gỗ', frame: 'table_basic', fw: 2, fh: 1, kind: 'floor', price: 250, cat: 'table' },
   stove: { name: 'Bếp lò', frame: 'stove', fw: 2, fh: 1, kind: 'floor', price: 500, use: 'cook', cat: 'kitchen' },
   storage_chest: { name: 'Rương chứa đồ', tex: 'pc_chest', fw: 1, fh: 1, kind: 'floor', use: 'chest', cat: 'storage', bag: true },
   // --- giường ---
-  bed_blue: { name: 'Giường chăn xanh', frame: 'bed_blue', fw: 1, fh: 2, kind: 'floor', price: 450, use: 'sleep', cat: 'bed' },
-  bed_pink: { name: 'Giường chăn hồng', frame: 'bed_pink', fw: 1, fh: 2, kind: 'floor', price: 450, use: 'sleep', cat: 'bed' },
-  bed_green: { name: 'Giường chăn lá', frame: 'bed_green', fw: 1, fh: 2, kind: 'floor', price: 450, use: 'sleep', cat: 'bed' },
-  bed_double: { name: 'Giường đôi đỏ', frame: 'bed_double', fw: 2, fh: 2, kind: 'floor', price: 900, use: 'sleep', cat: 'bed', lv: 2 },
-  bed_double_purple: { name: 'Giường đôi tím', frame: 'bed_double_purple', fw: 2, fh: 2, kind: 'floor', price: 950, use: 'sleep', cat: 'bed', lv: 2 },
+  bed_blue: { name: 'Giường chăn xanh', frame: 'bed_blue', fw: 2, fh: 2, kind: 'floor', price: 450, use: 'sleep', cat: 'bed' },
+  bed_pink: { name: 'Giường chăn hồng', frame: 'bed_pink', fw: 2, fh: 2, kind: 'floor', price: 450, use: 'sleep', cat: 'bed' },
+  bed_green: { name: 'Giường chăn lá', frame: 'bed_green', fw: 2, fh: 2, kind: 'floor', price: 450, use: 'sleep', cat: 'bed' },
+  bed_double: { name: 'Giường đôi đỏ', frame: 'bed_double', fw: 3, fh: 2, kind: 'floor', price: 900, use: 'sleep', cat: 'bed', lv: 2 },
+  bed_double_purple: { name: 'Giường đôi tím', frame: 'bed_double_purple', fw: 3, fh: 2, kind: 'floor', price: 950, use: 'sleep', cat: 'bed', lv: 2 },
   // --- ghế ---
-  sofa_red: { name: 'Sofa đỏ', frame: 'sofa_red', fw: 2, fh: 1, kind: 'floor', price: 600, cat: 'seat' },
-  sofa_blue: { name: 'Sofa xanh', frame: 'sofa_blue', fw: 2, fh: 1, kind: 'floor', price: 600, cat: 'seat' },
-  sofa_green: { name: 'Sofa lá', frame: 'sofa_green', fw: 2, fh: 1, kind: 'floor', price: 600, cat: 'seat' },
+  sofa_red: { name: 'Sofa đỏ', frame: 'sofa_red', fw: 3, fh: 1, kind: 'floor', price: 600, cat: 'seat' },
+  sofa_blue: { name: 'Sofa xanh', frame: 'sofa_blue', fw: 3, fh: 1, kind: 'floor', price: 600, cat: 'seat' },
+  sofa_green: { name: 'Sofa lá', frame: 'sofa_green', fw: 3, fh: 1, kind: 'floor', price: 600, cat: 'seat' },
   armchair_red: { name: 'Ghế bành đỏ', frame: 'armchair_red', fw: 1, fh: 1, kind: 'floor', price: 280, cat: 'seat' },
   armchair_teal: { name: 'Ghế bành ngọc', frame: 'armchair_teal', fw: 1, fh: 1, kind: 'floor', price: 280, cat: 'seat' },
   chair_wood: { name: 'Ghế gỗ đệm đỏ', frame: 'chair_wood', fw: 1, fh: 1, kind: 'floor', price: 90, cat: 'seat' },
   chair_blue: { name: 'Ghế gỗ đệm xanh', frame: 'chair_blue', fw: 1, fh: 1, kind: 'floor', price: 90, cat: 'seat' },
   stool_round: { name: 'Ghế đẩu tròn', frame: 'stool_round', fw: 1, fh: 1, kind: 'floor', price: 50, cat: 'seat' },
-  f_chair: { name: 'Ghế tựa', tex: 'interior', frame: 13, fw: 1, fh: 1, kind: 'floor', price: 60, cat: 'seat' },
-  f_stool: { name: 'Ghế đẩu', tex: 'twfurn', frame: 10, fw: 1, fh: 1, kind: 'floor', price: 50, cat: 'seat' },
+  f_chair: { name: 'Ghế tựa', frame: 'chair_side', fw: 1, fh: 1, kind: 'floor', price: 60, cat: 'seat' },
+  f_stool: { name: 'Ghế đẩu', frame: 'stool', fw: 1, fh: 1, kind: 'floor', price: 50, cat: 'seat' },
   // --- bàn ---
   table_round: { name: 'Bàn tròn', frame: 'table_round', fw: 2, fh: 1, kind: 'floor', price: 220, cat: 'table' },
-  table_long: { name: 'Bàn dài khăn caro', frame: 'table_long', fw: 2, fh: 1, kind: 'floor', price: 300, cat: 'table' },
+  table_long: { name: 'Bàn khăn đỏ', frame: 'table_long', fw: 2, fh: 1, kind: 'floor', price: 300, cat: 'table' },
   coffee_table: { name: 'Bàn trà', frame: 'coffee_table', fw: 2, fh: 1, kind: 'floor', price: 180, cat: 'table' },
-  desk: { name: 'Bàn làm việc', frame: 'desk', fw: 2, fh: 1, kind: 'floor', price: 350, cat: 'table' },
+  desk: { name: 'Bàn viết', frame: 'desk', fw: 2, fh: 1, kind: 'floor', price: 350, cat: 'table' },
   // --- tủ kệ ---
   bookshelf: { name: 'Kệ sách', frame: 'bookshelf', fw: 1, fh: 1, kind: 'floor', price: 320, cat: 'storage' },
   wardrobe: { name: 'Tủ quần áo', frame: 'wardrobe', fw: 2, fh: 1, kind: 'floor', price: 480, cat: 'storage' },
   dresser: { name: 'Tủ ngăn kéo', frame: 'dresser', fw: 2, fh: 1, kind: 'floor', price: 380, cat: 'storage' },
   cabinet: { name: 'Tủ nhỏ', frame: 'cabinet', fw: 1, fh: 1, kind: 'floor', price: 160, cat: 'storage' },
-  f_shelf: { name: 'Tủ gỗ', tex: 'twfurn', frame: 4, fw: 1, fh: 1, kind: 'floor', price: 150, cat: 'storage' },
+  shelf_wood: { name: 'Kệ gỗ lớn', frame: 'shelf_wood', fw: 2, fh: 1, kind: 'floor', price: 340, cat: 'storage' },
+  f_shelf: { name: 'Tủ gỗ', frame: 'nightstand', fw: 1, fh: 1, kind: 'floor', price: 150, cat: 'storage' },
   // --- bếp ---
-  fridge: { name: 'Tủ lạnh', frame: 'fridge', fw: 1, fh: 1, kind: 'floor', price: 700, cat: 'kitchen', lv: 2 },
+  fridge: { name: 'Hòm ướp đá', frame: 'fridge', fw: 1, fh: 1, kind: 'floor', price: 700, cat: 'kitchen', lv: 2 },
   kitchen_counter: { name: 'Kệ bếp', frame: 'kitchen_counter', fw: 1, fh: 1, kind: 'floor', price: 200, cat: 'kitchen' },
-  sink: { name: 'Bồn rửa', frame: 'sink', fw: 1, fh: 1, kind: 'floor', price: 240, cat: 'kitchen' },
+  sink: { name: 'Chậu rửa gỗ', frame: 'sink', fw: 1, fh: 1, kind: 'floor', price: 240, cat: 'kitchen' },
   // --- đồ lớn ---
-  fireplace: { name: 'Lò sưởi', frame: 'fireplace', fw: 2, fh: 1, kind: 'floor', price: 1200, cat: 'fun', lv: 3, light: true },
+  fireplace: { name: 'Lò sưởi', frame: 'fireplace', fw: 3, fh: 1, kind: 'floor', price: 1200, cat: 'fun', lv: 3, light: true },
   piano: { name: 'Đàn piano', frame: 'piano', fw: 2, fh: 1, kind: 'floor', price: 2000, cat: 'fun', lv: 4, use: 'piano' },
-  aquarium: { name: 'Bể cá', frame: 'aquarium', fw: 2, fh: 1, kind: 'floor', price: 1500, cat: 'fun', lv: 3 },
-  bathtub: { name: 'Bồn tắm', frame: 'bathtub', fw: 2, fh: 1, kind: 'floor', price: 900, cat: 'fun', lv: 2 },
-  radio: { name: 'Đài radio', frame: 'radio', fw: 1, fh: 1, kind: 'floor', price: 400, cat: 'fun', use: 'radio' },
+  aquarium: { name: 'Bồn gỗ nuôi cá', frame: 'aquarium', fw: 2, fh: 1, kind: 'floor', price: 1500, cat: 'fun', lv: 3 },
+  bathtub: { name: 'Bồn tắm gỗ', frame: 'bathtub', fw: 3, fh: 1, kind: 'floor', price: 900, cat: 'fun', lv: 2 },
+  radio: { name: 'Đài quay tay', frame: 'radio', fw: 1, fh: 1, kind: 'floor', price: 400, cat: 'fun', use: 'radio' },
   toy_box: { name: 'Hộp đồ chơi', frame: 'toy_box', fw: 1, fh: 1, kind: 'floor', price: 150, cat: 'fun' },
   // --- đèn & cây ---
-  floor_lamp: { name: 'Đèn cây', frame: 'floor_lamp', fw: 1, fh: 1, kind: 'floor', price: 200, cat: 'plant', light: true },
-  table_lamp: { name: 'Tủ đầu giường có đèn', frame: 'table_lamp', fw: 1, fh: 1, kind: 'floor', price: 180, cat: 'plant', light: true },
-  f_lamp: { name: 'Đèn ngủ', tex: 'twfurn', frame: 12, fw: 1, fh: 1, kind: 'floor', price: 90, cat: 'plant', light: true },
-  f_candles: { name: 'Nến thơm', tex: 'interior', frame: 25, fw: 1, fh: 1, kind: 'floor', price: 40, cat: 'plant', light: true },
+  floor_lamp: { name: 'Giá nến đứng', frame: 'floor_lamp', fw: 1, fh: 1, kind: 'floor', price: 200, cat: 'plant', light: true },
+  table_lamp: { name: 'Tủ con có đèn dầu', frame: 'table_lamp', fw: 1, fh: 1, kind: 'floor', price: 180, cat: 'plant', light: true },
+  f_lamp: { name: 'Đèn dầu', frame: 'table_lamp', fw: 1, fh: 1, kind: 'floor', price: 90, cat: 'plant', light: true },
+  f_candles: { name: 'Nến sáp ong', frame: 'candle', fw: 1, fh: 1, kind: 'floor', price: 40, cat: 'plant', light: true },
   plant_big: { name: 'Cây cảnh lớn', frame: 'plant_big', fw: 1, fh: 1, kind: 'floor', price: 180, cat: 'plant' },
   cactus: { name: 'Xương rồng', frame: 'cactus', fw: 1, fh: 1, kind: 'floor', price: 80, cat: 'plant' },
   vase_pink: { name: 'Bình hoa hồng', frame: 'vase_pink', fw: 1, fh: 1, kind: 'floor', price: 70, cat: 'plant' },
   vase_yellow: { name: 'Bình hoa cúc', frame: 'vase_yellow', fw: 1, fh: 1, kind: 'floor', price: 70, cat: 'plant' },
-  f_plant: { name: 'Chậu cây', tex: 'interior', frame: 26, fw: 1, fh: 1, kind: 'floor', price: 80, cat: 'plant' },
+  flower_pot: { name: 'Chậu lan tím', frame: 'flower_pot', fw: 1, fh: 1, kind: 'floor', price: 130, cat: 'plant' },
+  plant_low: { name: 'Chậu lá thấp', frame: 'plant_low', fw: 1, fh: 1, kind: 'floor', price: 90, cat: 'plant' },
+  f_plant: { name: 'Chậu cây', frame: 'plant_small', fw: 1, fh: 1, kind: 'floor', price: 80, cat: 'plant' },
   // --- treo tường ---
   painting_mountain: { name: 'Tranh núi', frame: 'painting_mountain', fw: 1, fh: 1, kind: 'wall', price: 150, cat: 'wall' },
   painting_sun: { name: 'Tranh đồng lúa', frame: 'painting_sun', fw: 1, fh: 1, kind: 'wall', price: 150, cat: 'wall' },
   painting_flower: { name: 'Tranh hoa', frame: 'painting_flower', fw: 1, fh: 1, kind: 'wall', price: 150, cat: 'wall' },
   painting_farm: { name: 'Tranh nông trại', frame: 'painting_farm', fw: 1, fh: 1, kind: 'wall', price: 200, cat: 'wall' },
-  f_pic: { name: 'Tranh phong cảnh', tex: 'interior', frame: 31, fw: 1, fh: 1, kind: 'wall', price: 100, cat: 'wall' },
-  f_painting: { name: 'Tranh bí ngô', tex: 'twfurn', frame: 11, fw: 1, fh: 1, kind: 'wall', price: 120, cat: 'wall' },
+  f_pic: { name: 'Tranh phong cảnh', frame: 'picture', fw: 1, fh: 1, kind: 'wall', price: 100, cat: 'wall' },
+  f_painting: { name: 'Tranh bí ngô', frame: 'picture_pumpkin', fw: 1, fh: 1, kind: 'wall', price: 120, cat: 'wall' },
   clock: { name: 'Đồng hồ treo', frame: 'clock', fw: 1, fh: 1, kind: 'wall', price: 160, cat: 'wall' },
-  window_red: { name: 'Cửa sổ rèm đỏ', frame: 'window_red', fw: 1, fh: 1, kind: 'wall', price: 180, cat: 'wall' },
-  window_blue: { name: 'Cửa sổ rèm xanh', frame: 'window_blue', fw: 1, fh: 1, kind: 'wall', price: 180, cat: 'wall' },
+  window_red: { name: 'Cửa sổ rèm đỏ', frame: 'window_red', fw: 2, fh: 1, kind: 'wall', price: 180, cat: 'wall' },
+  window_blue: { name: 'Cửa sổ rèm xanh', frame: 'window_blue', fw: 2, fh: 1, kind: 'wall', price: 180, cat: 'wall' },
   wall_shelf: { name: 'Kệ treo tường', frame: 'wall_shelf', fw: 2, fh: 1, kind: 'wall', price: 220, cat: 'wall' },
   mirror: { name: 'Gương tròn', frame: 'mirror', fw: 1, fh: 1, kind: 'wall', price: 140, cat: 'wall' },
   calendar: { name: 'Lịch treo', frame: 'calendar', fw: 1, fh: 1, kind: 'wall', price: 60, cat: 'wall' },
   garland: { name: 'Dây cờ trang trí', frame: 'garland', fw: 2, fh: 1, kind: 'wall', price: 120, cat: 'wall' },
   hanging_plant: { name: 'Chậu cây treo', frame: 'hanging_plant', fw: 1, fh: 1, kind: 'wall', price: 110, cat: 'wall' },
+  window_plain: { name: 'Cửa sổ gỗ', frame: 'window_plain', fw: 2, fh: 1, kind: 'wall', price: 140, cat: 'wall' },
+  sword_wall: { name: 'Kiếm treo tường', frame: 'sword_wall', fw: 2, fh: 1, kind: 'wall', price: 260, cat: 'wall' },
+  axe_wall: { name: 'Rìu treo tường', frame: 'axe_wall', fw: 2, fh: 1, kind: 'wall', price: 220, cat: 'wall' },
+  shield_wall: { name: 'Khiên gỗ', frame: 'shield_wall', fw: 1, fh: 1, kind: 'wall', price: 200, cat: 'wall' },
+  wolf_head: { name: 'Đầu sói', frame: 'wolf_head', fw: 1, fh: 1, kind: 'wall', price: 500, cat: 'wall' },
   // --- thảm ---
   rug_red: { name: 'Thảm đỏ vuông', frame: 'rug_red', fw: 2, fh: 2, kind: 'rug', price: 220, cat: 'rug' },
   rug_blue: { name: 'Thảm sọc xanh', frame: 'rug_blue', fw: 3, fh: 2, kind: 'rug', price: 300, cat: 'rug' },
@@ -86,7 +94,7 @@ export const FURN = {
   rug_check: { name: 'Thảm caro vàng', frame: 'rug_check', fw: 2, fh: 2, kind: 'rug', price: 220, cat: 'rug' },
   rug_pink: { name: 'Thảm tròn hồng', frame: 'rug_pink', fw: 2, fh: 2, kind: 'rug', price: 220, cat: 'rug' },
   rug_long: { name: 'Thảm dài tím', frame: 'rug_long', fw: 3, fh: 1, kind: 'rug', price: 160, cat: 'rug' },
-  f_rug: { name: 'Thảm nhỏ', tex: 'interior', frame: 30, fw: 1, fh: 1, kind: 'rug', price: 60, cat: 'rug' },
+  f_rug: { name: 'Thảm nhỏ', frame: 'mat', fw: 1, fh: 1, kind: 'rug', price: 60, cat: 'rug' },
 };
 
 export const FURN_CATS = [
@@ -124,11 +132,14 @@ const newUid = () => `u${Date.now().toString(36)}${(uidN++).toString(36)}`;
 
 // Chuyển save cũ (state.furniture: { 'x,y': id }, nội thất nằm trong túi đồ) sang state.home
 export function ensureHome() {
-  if (state.home?.placed) return state.home;
+  if (state.home?.placed) {
+    if (state.home.v !== 2) refit();
+    return state.home;
+  }
   const placed = [
     { uid: 'bed', id: 'bed_basic', x: 2, y: 3 },
     { uid: 'stove', id: 'stove', x: 11, y: 2 },
-    { uid: 'table', id: 'table_basic', x: 6, y: 3 },
+    { uid: 'table', id: 'table_basic', x: 6, y: 5 },
   ];
   const owned = {};
   for (const [k, id] of Object.entries(state.furniture || {})) {
@@ -148,17 +159,41 @@ export function ensureHome() {
     delete state.inv[id];
   }
   state.home = { lv: 1, wall: 'cream', floor: 'wood', styles: { wall: ['cream'], floor: ['wood'] }, owned, placed };
-  // Bỏ những món chồng lên nhau / ra ngoài phòng (save cũ)
-  const keep = [];
-  for (const p of placed) {
-    state.home.placed = keep;
-    if (canPlace(p.id, p.x, p.y).ok) keep.push(p);
-    else if (FURN[p.id].bag) addItem(p.id, 1);
-    else owned[p.id] = (owned[p.id] || 0) + 1;
-  }
-  state.home.placed = keep;
+  refit();
   delete state.furniture;
   return state.home;
+}
+
+// Bộ nội thất mới (v2): giường, sofa... rộng hơn trước. Xếp lại: món nào không còn vừa chỗ thì
+// dời sang ô trống gần nhất; hết chỗ thì cất vào kho (giường / bếp luôn được ưu tiên giữ lại).
+function refit() {
+  const home = state.home;
+  const fresh = home.v === undefined;
+  home.v = 2;
+  const old = home.placed.filter((p) => FURN[p.id]);
+  const rank = (p) => (FURN[p.id].use === 'sleep' ? 0 : FURN[p.id].use === 'cook' ? 1 : FURN[p.id].use === 'chest' ? 2 : 3);
+  home.placed = [];
+  const { w, h } = homeSize();
+  for (const p of [...old].sort((a, b) => rank(a) - rank(b))) {
+    if (canPlace(p.id, p.x, p.y).ok) {
+      home.placed.push(p);
+      continue;
+    }
+    let best = null, bd = Infinity;
+    for (let x = 1; x < w - 1; x++) for (let y = 0; y < h - 1; y++) {
+      const d = Math.hypot(x - p.x, y - p.y);
+      if (d < bd && canPlace(p.id, x, y).ok) (bd = d), (best = { x, y });
+    }
+    if (best) home.placed.push(Object.assign(p, best));
+    else if (FURN[p.id].use === 'chest') home.placed.push(p); // rương có thể đang chứa đồ: không bao giờ gỡ
+    else home.owned[p.id] = (home.owned[p.id] || 0) + 1;
+  }
+  // Vài món sẵn cho căn nhà đỡ trống (chỗ nào vướng thì để trong kho)
+  if (fresh)
+    for (const [id, x, y] of [['window_red', 5, 1], ['rug_red', 6, 5], ['f_chair', 5, 5], ['f_plant', 9, 2], ['f_pic', 8, 0], ['f_candles', 4, 2]]) {
+      if (canPlace(id, x, y).ok) placeFurn(id, x, y);
+      else home.owned[id] = (home.owned[id] || 0) + 1;
+    }
 }
 
 // Số món có trong kho (rương dùng túi đồ)

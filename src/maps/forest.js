@@ -69,7 +69,7 @@ export function buildForest(s) {
   F.meadows.forEach((r, i) => s.flowerBed(r, i));
   // Đá trang trí quanh bờ hồ
   for (const [x, y] of [[4, 13], [17, 15], [6, 20], [15, 20], [33, 25], [46, 27], [40, 32], [35, 31]])
-    s.add.image(x * TILE + 8, (y + 1) * TILE, 'pc_nature', 0).setOrigin(0.5, 1).setDepth((y + 1) * TILE - 1);
+    s.add.image(x * TILE + 8, (y + 1) * TILE, 'flora', 'rock0').setOrigin(0.5, 1).setDepth((y + 1) * TILE - 1);
   for (const e of F.exit) s.exits.set(key(e.x, e.y), { map: 'farm', spawn: { x: 19, y: 57 } });
 
   // Hai hồ nước
@@ -196,24 +196,28 @@ function spawnForage(s) {
   for (const [k, id] of Object.entries(state.forage)) {
     const [x, y] = k.split(',').map(Number);
     const it = ITEMS[id];
-    const img = s.add.image(x * TILE + 8, y * TILE + 9, it.tex, it.frame).setDepth(y * TILE + 8);
-    img.setScale(Math.min(1, 14 / img.width));
-    s.tweens.add({ targets: img, y: img.y - 1.5, yoyo: true, repeat: -1, duration: 900 + Math.random() * 400 });
+    const img = s.add.image(x * TILE + 8, (y + 1) * TILE, 'flora', `g_${id}`).setOrigin(0.5, 1).setDepth((y + 1) * TILE - 4);
+    // ánh lấp lánh thưa cho dễ thấy từ xa
+    const gl = s.add.image(img.x + 5, img.y - 17, 'fx_spark').setDepth(img.depth + 1).setAlpha(0);
+    s.tweens.add({ targets: gl, alpha: { from: 0, to: 1 }, scale: { from: 0.4, to: 1 }, yoyo: true, repeat: -1, duration: 260, repeatDelay: 1700 + Math.random() * 1500, delay: Math.random() * 1500 });
     s.removeDecor(k);
-    s.statics.set(k, () => ({
+    const act = () => ({
       label: `Nhặt ${it.name}`,
       run: () => {
         if (!roomFor(id)) return;
         delete state.forage[k];
         s.statics.delete(k);
         img.destroy();
+        gl.destroy();
         addItem(id, bonusChance('foraging') ? 2 : 1);
         xp('foraging', 1);
         sfx('harvest', 0.35);
         s.floatIcon(x * TILE + 8, y * TILE, it.tex, it.frame);
         changed();
       },
-    }));
+    });
+    act.pick = true;
+    s.statics.set(k, act);
   }
 }
 
@@ -246,7 +250,7 @@ function buildHighway(s) {
   // Biển báo, đèn đường hỏng
   for (const y of [4, 30, 44, 60]) pa(99, y, 'street_light', false);
   pa(100, 32, 'stop_sign', false);
-  s.add.text(104 * TILE, 33 * TILE - 2, 'Căn cứ quân sự →', { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '36px', color: '#ffb08a', stroke: '#3d3333', strokeThickness: 8 }).setScale(0.25).setOrigin(0.5, 1).setDepth(9000);
+  s.add.text(104 * TILE, 33 * TILE - 2, 'Căn cứ quân sự →', { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '36px', color: '#ffb08a', stroke: '#3d3333', strokeThickness: 8 }).setScale(s.txtK).setOrigin(0.5, 1).setDepth(9000);
   // Lối sang căn cứ
   for (const e of F.toBase) s.exits.set(key(e.x, e.y), { map: 'base', spawn: BASE_SPAWN });
 }

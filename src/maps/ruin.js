@@ -2,6 +2,7 @@
 //  Bên trong nhà đổ nát ở Thị trấn: tủ lạnh, tủ bếp, tủ quần áo, tủ thuốc, kệ hàng...
 //  để lục đồ. Đôi khi có zombie mắc kẹt trong nhà.
 // ============================================================
+import { roomFrame } from './room.js';
 import { TILE } from '../config.js';
 import { toast } from '../state.js';
 import { FURN } from '../furniture.js';
@@ -35,19 +36,9 @@ export const ruinKind = (frame) => (frame === 'store' ? 'store' : frame === 'mar
 export function buildRuin(s, idx, kind) {
   const L = LAYOUTS[kind] || LAYOUTS.home;
   const H = NPC_HOUSE_IN;
-  s.add.rectangle(0, 0, s.worldW, s.worldH, 0x141418).setOrigin(0).setDepth(-1000);
   s.add.tileSprite(TILE, 0, (H.w - 2) * TILE, 2 * TILE, 'furn', `wall_${L.wall}`).setOrigin(0).setDepth(-950).setTint(0x8a8478);
   s.add.tileSprite(TILE, 2 * TILE, (H.w - 2) * TILE, (H.h - 3) * TILE, 'furn', `floor_${L.floor}`).setOrigin(0).setDepth(-960).setTint(0x8c867c);
-  const edge = 0x2a2420;
-  s.add.rectangle(0, 0, TILE, s.worldH, edge).setOrigin(0).setDepth(-930);
-  s.add.rectangle(s.worldW - TILE, 0, TILE, s.worldH, edge).setOrigin(0).setDepth(-930);
-  s.add.rectangle(0, s.worldH - TILE, s.worldW, TILE, edge).setOrigin(0).setDepth(-930);
-  s.add.rectangle(H.door.x * TILE, H.door.y * TILE, TILE, TILE, 0x5a3a24).setOrigin(0).setDepth(-925);
-  s.addWall(0, 0, s.worldW, 2 * TILE);
-  s.addWall(0, 0, TILE, s.worldH);
-  s.addWall(s.worldW - TILE, 0, TILE, s.worldH);
-  s.addWall(0, s.worldH - TILE, H.door.x * TILE, TILE);
-  s.addWall((H.door.x + 1) * TILE, s.worldH - TILE, s.worldW, TILE);
+  roomFrame(s, H.w, H.h, H.door, { worn: true });
   s.exits.set(key(H.door.x, H.door.y), { map: 'town', spawn: s.houseBack || { x: 27, y: 20 } });
 
   // Vết nứt, giấy tờ, máu

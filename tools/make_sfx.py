@@ -110,8 +110,8 @@ def room(x, size=0.4, mix=0.15):
     return out
 
 
-def finish(x, level=0.06):
-    """Cân độ to theo RMS (to/nhỏ theo loại tiếng), cắt chói trên 5kHz, giới hạn đỉnh mềm."""
+def finish(x, level=0.06, hi=5000):
+    """Cân độ to theo RMS (to/nhỏ theo loại tiếng), cắt chói trên `hi`, giới hạn đỉnh mềm."""
     x = x - np.mean(x)
     fade = min(len(x) // 4, int(0.01 * SR))
     x[-fade:] *= np.linspace(1, 0, fade)
@@ -120,7 +120,7 @@ def finish(x, level=0.06):
     a = np.abs(x)
     last = np.nonzero(a > a.max() * 0.002)[0]
     x = x[: last[-1] + 1] if len(last) else x
-    x = np.asarray(filt(x, hi=5000))
+    x = np.asarray(filt(x, hi=hi))
     rms = np.sqrt(np.mean(x ** 2)) or 1
     x = x * (level / rms)
     return np.tanh(x / 0.7) * 0.7  # đỉnh không quá 0.7, không méo khi nhỏ
@@ -256,7 +256,41 @@ def build():
         S['slash'].append(sweep * np.sin(np.pi * t / d) + tone(2600 + 300 * k, 0.12, 30, (1, 0.3)) * 0.08)
     # chém trúng: phập thịt
     S['impact'] = [thud(105, 0.2, 22) + filt(noise(0.1), lo=150, hi=900) * env(0.1, 0.001, 35) * 0.9 for _ in range(2)]
+    # ---- Bước chân: gót chạm đất + mặt đất tương ứng (ngắn, rất nhỏ) ----
+    S['step_grass'] = [filt(noise(0.13), lo=700, hi=4200) * np.sin(np.pi * T(0.13) / 0.13) ** 1.6 * 0.7 + thud(80, 0.08, 45) * 0.35 for _ in range(3)]
+    S['step_dirt'] = [soil(0.11) + filt(noise(0.09), lo=900, hi=3500) * env(0.09, 0.004, 45) * 0.35 + thud(85 + 6 * k, 0.09, 40) * 0.6 for k in range(3)]
+    S['step_wood'] = [tone(190 + 22 * k, 0.12, 45, (1, 0.5, 0.2)) * 0.7 + thud(100, 0.1, 38) * 0.6 + filt(noise(0.03), lo=600, hi=3000) * env(0.03, 0.001, 110) * 0.3 for k in range(3)]
+    S['step_stone'] = [filt(noise(0.05), lo=900, hi=5500) * env(0.05, 0.001, 85) * 0.7 + tone(420 + 40 * k, 0.06, 70, (1, 0.4)) * 0.3 + thud(110, 0.07, 50) * 0.4 for k in range(3)]
+    # né: vải phất + chân lướt đất
+    S['dodge'] = [bandpass(noise(d), 750 + 150 * k, 1.2) * np.sin(np.pi * T(d) / d) ** 2 + filt(noise(d), lo=1500, hi=6000) * np.sin(np.pi * T(d) / d) ** 4 * 0.25 for k, d in enumerate((0.24, 0.22))]
+    # nhịp tim "thụp-thụp"
+    S['heart'] = [seq([(thud(62, 0.2, 16) + tone(150, 0.12, 30, (1, 0.6, 0.3)) * 0.6, 0), ((thud(55, 0.24, 14) + tone(132, 0.12, 30, (1, 0.6, 0.3)) * 0.6) * 0.75, 0.2)])]  # hoà âm 130–450Hz để loa điện thoại phát được
+    # tiếng súng: thêm tiếng "chát" đầu nòng và đuôi vang ngoài trời
+    S['shot'] = [room(S['shot'][0] + filt(noise(0.03), lo=1800) * env(0.03, 0.0005, 120) * 1.4, 0.5, 0.22)]
+    S['shotgun'] = [room(S['shotgun'][0] + filt(noise(0.05), lo=1200) * env(0.05, 0.0005, 80) * 1.3, 0.7, 0.25)]
+    S['boom'] = [room(S['boom'][0] + filt(noise(0.12), lo=400, hi=4000) * env(0.12, 0.001, 28) * 0.8, 0.9, 0.25)]
+    S['impact'] = [x + filt(noise(0.035), lo=900, hi=5000) * env(0.035, 0.0005, 90) * 0.7 for x in S['impact']]
+    # Thú nhiễm bệnh: gầm gừ (sói/gấu đổi cao độ), tru, chít (chuột/dơi), vỗ cánh
+    S['growl'] = [groan_voice(f, d, v, 22) * env(d, 0.03, 1.6) + filt(noise(d), lo=300, hi=1600) * env(d, 0.02, 4) * 0.3 for f, d, v in ((88, 0.6, (380, 900)), (98, 0.5, (430, 1050)), (80, 0.7, (350, 820)))]
+    t = T(1.7); f = 330 + 190 * np.clip(t / 0.45, 0, 1) - 70 * np.clip((t - 1.0) / 0.7, 0, 1) + 5 * np.sin(2 * np.pi * 5.5 * t)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    S['howl'] = [room((np.sin(ph) + 0.35 * np.sin(2 * ph) + 0.12 * np.sin(3 * ph)) * np.sin(np.pi * np.clip(t / 1.7, 0, 1)) ** 0.7 * 0.7, 0.7, 0.3)]
+    S['squeak'] = [seq([(glide(a, b, 0.07) * env(0.07, 0.004, 26), 0.09 * i) for i in range(n)]) for a, b, n in ((2300, 3100, 2), (2700, 2100, 3), (2000, 2900, 1))]
+    S['flap'] = [seq([(filt(noise(0.07), lo=120, hi=900) * env(0.07, 0.01, 40), 0.09 * i) for i in range(3)])]
+    # Sấm xa: ì ầm trầm nhiều đợt, có thêm dải 120–500Hz để loa điện thoại nghe được
+    S['thunder'] = []
+    for bumps in (((0, 1), (0.45, 0.6), (1.1, 0.8), (1.9, 0.4)), ((0, 0.6), (0.3, 1), (0.95, 0.5), (1.5, 0.65), (2.2, 0.3))):
+        d = 3.6
+        t = T(d)
+        e = sum(a * np.clip((t - s) / 0.09, 0, 1) * np.exp(-np.clip(t - s, 0, None) * 2.1) for s, a in bumps) * np.clip((d - t) / 0.8, 0, 1)
+        S['thunder'].append((filt(noise(d), lo=35, hi=140) * 1.3 + filt(noise(d), lo=120, hi=500) * 0.7) * e)
     return S
+
+
+# Tần số cắt từng loại (mặc định 5kHz cho tiếng giao diện êm tai). Việc nặng & đánh nhau cần sáng rõ hơn
+HI = {k: 9000 for k in ('chop', 'pick', 'hoe', 'water', 'splash', 'grass', 'slash', 'impact', 'dodge', 'swing', 'zbite', 'zsnarl',
+                        'step_grass', 'step_dirt', 'step_wood', 'step_stone', 'fire', 'harvest', 'coin', 'eat', 'search')}
+HI.update({'shot': 12000, 'shotgun': 11000, 'boom': 8000})
 
 
 # Độ to (RMS) từng loại: giao diện rất nhỏ, việc đồng áng vừa, đánh nhau/nổ mới to
@@ -267,8 +301,10 @@ VOL = {
     'ladder': 0.04, 'heal': 0.045, 'alert': 0.045, 'empty': 0.03, 'animal': 0.04, 'dog': 0.04,
     'bird': 0.02, 'fire': 0.015,
     'swing': 0.04, 'hurt': 0.06, 'monster': 0.05, 'groan': 0.04, 'zdie': 0.055,
-    'shot': 0.07, 'shotgun': 0.08, 'boom': 0.09,
+    'shot': 0.07, 'shotgun': 0.08, 'boom': 0.09, 'thunder': 0.06,
+    'growl': 0.055, 'howl': 0.035, 'squeak': 0.02, 'flap': 0.03,
     'zsnarl': 0.05, 'zbite': 0.06, 'zhit': 0.05, 'zmoan': 0.035, 'slash': 0.045, 'impact': 0.06,
+    'step_grass': 0.03, 'step_dirt': 0.035, 'step_wood': 0.035, 'step_stone': 0.03, 'dodge': 0.05, 'heart': 0.07,
     'levelup': 0.05, 'fanfare': 0.05, 'secret': 0.045, 'gameover': 0.05,
 }
 
@@ -312,6 +348,13 @@ def ambient():
         i = r.integers(0, n - len(s))
         bub[i:i + len(s)] += s * r.uniform(0.1, 0.35)
     out['river'] = river + bub
+    # Dế đêm: vài con gáy từng tràng, xa gần khác nhau
+    cr = r.standard_normal(n) * 0.004
+    for f, rate, vol, off in ((4300, 0.92, 0.5, 0.1), (3900, 1.31, 0.3, 0.5), (4700, 1.73, 0.2, 0.9)):
+        phase = (t + off) % rate
+        pulse = np.maximum(0, np.sin(2 * np.pi * 27 * phase)) ** 2 * (phase < 0.3)
+        cr += np.sin(2 * np.pi * f * t) * pulse * vol
+    out['crickets'] = filt(cr, lo=1500, hi=6000, sr=AMB_SR)
     for k, x in out.items():
         x = loop_ok(x, AMB_SR)
         out[k] = x / np.max(np.abs(x)) * 0.5
@@ -323,11 +366,11 @@ def main():
     count = 0
     for k, variants in S.items():
         for i, x in enumerate(variants):
-            save(os.path.join(SFX_OUT, f'{k}_{i}.wav'), finish(x, VOL.get(k, 0.04)))
+            save(os.path.join(SFX_OUT, f'{k}_{i}.wav'), finish(x, VOL.get(k, 0.04), HI.get(k, 5000)))
             count += 1
     for k, x in ambient().items():
         save(os.path.join(AMB_OUT, f'{k}.wav'), x, AMB_SR)
-    print('ok', count, 'sfx +', 3, 'ambient')
+    print('ok', count, 'sfx +', 4, 'ambient')
 
 
 if __name__ == '__main__':

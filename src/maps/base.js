@@ -85,7 +85,7 @@ export function buildBase(s) {
   s.addWall(F.x1 * TILE + 4, F.y0 * TILE, 8, (F.y1 - F.y0 + 1) * TILE);
   // cổng sắt bị húc đổ + biển báo
   s.add.image(F.x0 * TILE + 2, (B.gate[0] + 1) * TILE, 'pa', 'iron_beam').setAngle(70).setDepth((B.gate[0] + 1) * TILE);
-  s.add.text(F.x0 * TILE - 4, (B.gate[0] - 1) * TILE, 'KHU QUÂN SỰ\nCẤM VÀO', { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '32px', color: '#ff8a6a', stroke: '#2a1a1a', strokeThickness: 7, align: 'center' }).setScale(0.25).setOrigin(0.5, 1).setDepth(9000);
+  s.add.text(F.x0 * TILE - 4, (B.gate[0] - 1) * TILE, 'KHU QUÂN SỰ\nCẤM VÀO', { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '32px', color: '#ff8a6a', stroke: '#2a1a1a', strokeThickness: 7, align: 'center' }).setScale(s.txtK).setOrigin(0.5, 1).setDepth(9000);
 
   // ---- Doanh trại: hai dãy container dựng đứng (lục được tủ sắt bên trong) ----
   const vert = ['cont_9_green_vertical', 'cont_10_green_vertical_og_bleak-yellow', 'cont_1_gray_vertical', 'cont_2_gray_vertical_og_dark-green'];

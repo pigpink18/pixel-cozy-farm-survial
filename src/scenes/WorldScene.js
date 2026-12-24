@@ -17,21 +17,28 @@ import { buildHome, homeAction, HOME, decoPointer, decoMove } from '../maps/home
 import { buildShop, SHOPS, SHOP_IN } from '../maps/shop.js';
 import { buildQuarry, QUARRY } from '../maps/quarry.js';
 import { buildTown, TOWN } from '../maps/town.js';
+import { roomCamera } from '../maps/room.js';
 import { buildNpcHome } from '../maps/npchome.js';
 import { buildRuin } from '../maps/ruin.js';
 import { buildPenInside, PEN_IN, animalsIndoors } from '../maps/penin.js';
 import { INTRO_MAPS, buildCliff, buildBeach, playCliff, playBeach } from '../maps/introMaps.js';
-import { heldWeapon } from '../combat.js';
+import { NPC_FOOT } from '../heroLook.js';
+import { heldWeapon, pickWeapon } from '../combat.js';
 import Raid, { defensePlaceLabel, makeDefenseObject, fertilize } from '../raid.js';
 import { FOOD_MAX, dayNum } from '../survival.js';
 import { decorateVillage, decorateFarm, spawnPet } from '../maps/decor.js';
 import { SCHEDULE, HOUSES, NPC_HOUSE_IN, HOUSE_OPEN, slotNow } from '../npcs.js';
 import { energyCost, bonusChance, maxHp } from '../skills.js';
 import { todayFestival, festivalActive } from '../festivals.js';
-import WorldFX from '../fx.js';
+import { HOUSE_FX } from '../villageData.js';
+import { makeGround, makeDirt, makePaving, makeWater, MAT } from '../ground.js';
+import WorldFX, { extrudeTiles } from '../fx.js';
+import { applyForcedWeather } from '../weather.js';
 
 const key = (x, y) => `${x},${y}`;
-const PREFIX = { key: 'Space: ', mouse: 'Click: ', touch: 'Chạm: ' };
+const PREFIX = { key: 'Space: ', mouse: 'Click: ', touch: '' };
+const WIDE_ZOOM = 2; // ngoài trời lùi camera ra để thấy cả khu
+const WIDE = new Set(['farm', 'village', 'forest', 'town', 'quarry', 'base']);
 const SOLID = ['tree', 'stump', 'rock', 'fence', 'sprinkler'];
 // Dời chuồng: vật tự nhiên trong khu mới được dọn giúp (và cho vật liệu)
 const PEN_CLEARABLE = { tree: { wood: 3 }, stump: { wood: 2 }, branch: { wood: 1 }, rock: { stone: 1 }, weed: {} };
@@ -47,42 +54,46 @@ function seededRandom(seed) {
 
 // Vị trí cố định trong làng
 const VILLAGE = {
-  w: 52, h: 34,
-  exit: [{ x: 0, y: 11 }, { x: 0, y: 12 }],
-  fromFarm: { x: 2, y: 11 },
-  plaza: { x0: 15, y0: 12, x1: 25, y1: 17 },
+  w: 64, h: 50,
+  exit: [{ x: 0, y: 14 }, { x: 0, y: 15 }],
+  fromFarm: { x: 2, y: 14 },
+  east: [14, 15], // hàng ô của lối lên Bãi phế liệu
+  south: [30, 31], // cột ô của cổng nam
+  plaza: { x0: 24, y0: 17, x1: 37, y1: 23 },
   // Đường đất (x0, y0, x1, y1)
   roads: [
-    [0, 11, 15, 12], // lối vào từ nông trại
-    [12, 9, 36, 10], // phố chợ trước các cửa hàng
-    [15, 12, 25, 17], // quảng trường
-    [26, 13, 49, 14], // đường phía đông
-    [19, 18, 20, 31], // đường phía nam
-    [6, 30, 40, 31], // ngõ phía nam
-    [4, 6, 5, 10], // ngõ nhà phía tây
-    [41, 8, 42, 12], // ngõ nhà phía đông bắc
-    [48, 15, 49, 19], [44, 18, 47, 19], // ngõ nhà phía đông
-    [32, 21, 33, 29], // ngõ nhà giữa
-    [10, 23, 18, 23], // lối vào Xưởng mộc (dãy dưới, bên trái)
-    [21, 23, 25, 23], // lối vào Trại chăn nuôi (dãy dưới, bên phải)
-    [6, 21, 7, 29], // ngõ nhà tây nam
-    [15, 30, 16, 30], [25, 29, 25, 29], [39, 29, 39, 29],
+    [0, 14, 63, 15], // phố chính: nông trại ↔ bãi phế liệu
+    [4, 29, 60, 30], // phố giữa: xưởng mộc, trại chăn nuôi
+    [4, 44, 58, 45], // ngõ nam
+    [30, 16, 31, 49], // trục giữa: quảng trường → cổng nam
+    [59, 16, 60, 28], [3, 29, 4, 45], // ngõ nối hai đầu
+    [26, 11, 27, 13], // lối vào nhà kho chung
   ],
+  // Nhà dân: [hình, ô trái, hàng dưới] — nhà rộng 6 ô, cửa ở cột +3, +4 (thứ tự gắn với HOUSES trong npcs.js)
   houses: [
-    ['homeOrange', 3, 5], ['homeBeige', 31, 20], ['homeSmall', 5, 20], ['homeOrange', 40, 7],
-    ['homeBeige', 44, 17], ['homeSmall', 38, 28], ['homeOrange', 14, 29], ['homeSmall', 24, 28],
+    ['martha', 5, 10], ['jack', 51, 25], ['house2', 15, 25], ['frank', 39, 10],
+    ['emily', 51, 10], ['george', 7, 40], ['walter', 41, 40], ['rosa', 21, 40],
   ],
-  flowerBeds: [[15, 12, 16, 12], [24, 12, 25, 12], [15, 17, 16, 17], [24, 17, 25, 17], [16, 8, 18, 8], [23, 8, 24, 8], [29, 8, 30, 8]],
-  trees: [[9, 15], [12, 15], [28, 16], [36, 17], [47, 10], [50, 24], [29, 26], [10, 26], [44, 30], [12, 4], [37, 4], [21, 5], [26, 5], [15, 25]],
-  groves: [[44, 2, 50, 5], [1, 15, 4, 19], [46, 26, 50, 31]],
-  board: { x: 10, y: 9 },
-  npcs: {
-    lan: { x: 14, y: 8, r: 0, from: 8, to: 18 },
-    tu: { x: 20, y: 8, r: 0, from: 8, to: 18 },
-    mai: { x: 26, y: 8, r: 0, from: 8, to: 18 },
-    ti: { x: 18, y: 13, r: 5, from: 7, to: 19 },
-    ba: { x: 23, y: 12, r: 7, from: 7, to: 21 },
-  },
+  hall: [26, 10],
+  // Khóm hoa trong sân & quanh quảng trường: [x, y, loại]
+  beds: [
+    [4, 11, 'rose'], [5, 11, 'mix'], [6, 11, 'rose'], [7, 11, 'daisy'], [10, 11, 'rose'], [11, 11, 'daisy'], [4, 12, 'daisy'], [11, 12, 'rose'],
+    [50, 11, 'sun'], [51, 11, 'daisy'], [52, 11, 'sun'], [53, 11, 'mix'], [56, 11, 'sun'], [57, 11, 'daisy'],
+    [38, 11, 'mix'], [39, 11, 'daisy'], [44, 11, 'mix'],
+    [14, 26, 'violet'], [15, 26, 'violet'], [21, 26, 'violet'],
+    [50, 26, 'sun'], [51, 26, 'mix'], [52, 26, 'rose'], [57, 26, 'mix'],
+    [6, 41, 'mix'], [7, 41, 'rose'], [13, 41, 'mix'],
+    [20, 41, 'rose'], [21, 41, 'sun'], [22, 41, 'mix'], [27, 41, 'rose'],
+    [40, 41, 'violet'], [41, 41, 'violet'], [42, 41, 'daisy'], [47, 41, 'violet'],
+    [15, 11, 'mix'], [16, 11, 'rose'], [21, 11, 'mix'], [14, 11, 'daisy'],
+    [23, 17, 'mix'], [23, 18, 'daisy'], [38, 22, 'mix'], [38, 23, 'rose'], [23, 22, 'sun'], [23, 23, 'mix'],
+    [25, 24, 'rose'], [26, 24, 'daisy'], [27, 24, 'mix'], [34, 24, 'mix'], [35, 24, 'sun'], [36, 24, 'daisy'],
+  ],
+  trees: [[2, 11], [13, 8], [23, 9], [35, 9], [47, 9], [60, 11], [4, 22], [22, 27], [49, 20], [62, 25], [15, 34], [18, 35], [29, 35], [34, 27], [39, 35], [48, 33, 'willow'], [61, 35, 'willow'], [6, 33], [61, 41],
+    [22, 24, 'birch'], [40, 21, 'birch'], [39, 24, 'pinelet'], [12, 34, 'birch'], [13, 9, 'pinelet'], [46, 34, 'pinelet'], [56, 32, 'birch'], [34, 9, 'birch'], [48, 9, 'pinelet'], [36, 32, 'pinelet'], [27, 34, 'pinelet'], [20, 33, 'oakwide']],
+  bushes: [[13, 10], [14, 6], [23, 11], [33, 10], [36, 10], [46, 10], [48, 10], [59, 11], [5, 23], [21, 28], [23, 26], [39, 22], [40, 23], [33, 27], [35, 28], [14, 35], [17, 36], [19, 34], [28, 36], [38, 36], [40, 35], [47, 35], [47, 40], [57, 41], [58, 32], [5, 34], [13, 33], [27, 26], [48, 19], [49, 22]],
+  groves: [[1, 17, 3, 21], [61, 42, 62, 47]],
+  board: { x: 27, y: 16 },
 };
 
 export default class WorldScene extends Phaser.Scene {
@@ -108,13 +119,17 @@ export default class WorldScene extends Phaser.Scene {
 
   create() {
     this.sea = season();
+    applyForcedWeather();
     const SIZES = { farm: [FARM_W, FARM_H], village: [VILLAGE.w, VILLAGE.h], forest: [FOREST.w, FOREST.h], mine: [MINE_W, MINE_H], home: [HOME.w, HOME.h], shop: [SHOP_IN.w, SHOP_IN.h], quarry: [QUARRY.w, QUARRY.h], town: [TOWN.w, TOWN.h], base: [BASE.w, BASE.h], npchome: [NPC_HOUSE_IN.w, NPC_HOUSE_IN.h], ruin: [NPC_HOUSE_IN.w, NPC_HOUSE_IN.h], pen: [PEN_IN.w, PEN_IN.h], cliff: [INTRO_MAPS.cliff.w, INTRO_MAPS.cliff.h], beach: [INTRO_MAPS.beach.w, INTRO_MAPS.beach.h] };
     [this.mapW, this.mapH] = SIZES[this.mapId];
     this.worldW = this.mapW * TILE;
     this.worldH = this.mapH * TILE;
     this.physics.world.setBounds(0, 0, this.worldW, this.worldH);
     // Xoá tham chiếu của bản đồ trước (scene được tái sử dụng khi đổi bản đồ)
-    this.groundLayer = null;
+    this.ground = this.dirtImg = null;
+    this.paveImgs = [];
+    this.zoomK = WIDE.has(this.mapId) ? WIDE_ZOOM : ZOOM;
+    this.txtK = 0.75 / this.zoomK; // chữ nổi trong thế giới luôn cùng cỡ trên màn hình
     this.objShadows = new Map();
     this.lakeTiles = new Set();
     this.fx = new WorldFX(this);
@@ -172,7 +187,7 @@ export default class WorldScene extends Phaser.Scene {
     ui.place = this.place;
     if (this.mapId !== 'shop') this.spawnScheduled();
 
-    const DEFAULT_SPAWN = { farm: FARM.bedSpawn, village: VILLAGE.fromFarm, forest: FOREST.fromFarm, mine: MINE_SPAWN, home: HOME.bedSpawn, shop: SHOP_IN.enter, quarry: QUARRY.fromVillage, town: TOWN.fromVillage, npchome: NPC_HOUSE_IN.enter, ruin: NPC_HOUSE_IN.enter, pen: PEN_IN.enter, cliff: INTRO_MAPS.cliff.spawn, beach: INTRO_MAPS.beach.spawn };
+    const DEFAULT_SPAWN = { farm: FARM.bedSpawn, village: VILLAGE.fromFarm, forest: FOREST.fromFarm, mine: MINE_SPAWN, home: HOME.bedSpawn, shop: SHOP_IN.enter, quarry: QUARRY.fromVillage, town: TOWN.fromVillage, base: BASE.fromForest, npchome: NPC_HOUSE_IN.enter, ruin: NPC_HOUSE_IN.enter, pen: PEN_IN.enter, cliff: INTRO_MAPS.cliff.spawn, beach: INTRO_MAPS.beach.spawn };
     const sp = this.spawnAt || DEFAULT_SPAWN[this.mapId];
     this.createPlayer(sp.x, sp.y);
 
@@ -180,11 +195,10 @@ export default class WorldScene extends Phaser.Scene {
     this.marker = this.add.rectangle(0, 0, 6, 6, 0xffd34d).setDepth(9001).setVisible(false);
 
     const cam = this.cameras.main;
-    cam.setZoom(ZOOM);
+    cam.setZoom(this.zoomK);
     if (['home', 'shop', 'npchome', 'ruin', 'pen'].includes(this.mapId)) {
       // Phòng nhỏ: giữ giữa theo chiều ngang, cuộn dọc theo nhân vật để không bị thanh thông tin (trên) và thanh công cụ (dưới) che
-      const vw = this.scale.width / ZOOM;
-      cam.setBounds(this.worldW / 2 - vw / 2, -46, vw, this.worldH + 46 + 30).startFollow(this.player, true, 0.15, 0.15);
+      roomCamera(this);
     } else if (this.worldW * ZOOM <= this.scale.width && this.worldH * ZOOM <= this.scale.height) cam.centerOn(this.worldW / 2, this.worldH / 2 + 12);
     else cam.setBounds(0, 0, this.worldW, this.worldH).startFollow(this.player, true, 0.15, 0.15);
     cam.fadeIn(350, 0, 0, 0);
@@ -274,24 +288,44 @@ export default class WorldScene extends Phaser.Scene {
     const img = this.add.image(tx * TILE, (tyBottom + 1) * TILE, tex, frame).setOrigin(0, 1);
     img.setDepth(img.y);
     this.fx.shadow(img.x + img.width / 2, img.y - 1, img.width * 1.05);
+    this.fx.cast(img, -4);
+    this.fx.sway(img, 0); // không lắc, chỉ mờ đi khi người chơi khuất sau mái
     this.addWall(img.x + 2, img.y - wallRows * TILE, img.width - 4, wallRows * TILE - 2);
+    return img;
+  }
+
+  // Nhà trong làng: đèn sáng đúng từng ô cửa sổ khi tối, khói bếp bay từ ống khói
+  villageHouse(frame, tx, tyBottom) {
+    const img = this.building('village', frame, tx, tyBottom, 4);
+    img.y += 3; // bậc cửa lấn nhẹ ra lối đi
+    const fx = HOUSE_FX[frame];
+    const x0 = img.x, y0 = img.y - img.height;
+    for (const [x, y] of fx.win) {
+      this.fx.light(x0 + x, y0 + y, 22);
+      this.fx.pane(x0 + x, y0 + y);
+    }
+    this.fx.light(x0 + img.width / 2 + 14, img.y - 18, 54); // đèn trước cửa
+    if (fx.smoke) {
+      const [sx, sy] = fx.smoke;
+      this.time.addEvent({
+        delay: 700 + ((tx * 37) % 5) * 90, loop: true,
+        callback: () => {
+          const v = this.cameras.main.worldView;
+          if (x0 + sx < v.x - 30 || x0 + sx > v.right + 30 || y0 + sy < v.y - 10 || y0 + sy > v.bottom + 40) return;
+          const p = this.add.image(x0 + sx, y0 + sy, 'fx_shadow').setTintFill(0xd8d4d0).setDisplaySize(6, 5).setAlpha(0.5).setDepth(9100);
+          const w = this.fx.gust;
+          this.tweens.add({ targets: p, x: p.x + 5 + 16 * w + Math.random() * 5, y: p.y - 26 + 6 * Math.min(2, w), displayWidth: 17, displayHeight: 13, alpha: 0, duration: 2600, onComplete: () => p.destroy() });
+        },
+      });
+    }
     return img;
   }
 
   // Mặt cỏ Farmer Pack (tilemap) — các biến thể cỏ có hoa, lật ngẫu nhiên cho tự nhiên
   grassGround() {
-    const map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: this.mapW, height: this.mapH });
-    const ts = map.addTilesetImage('pc_grass'); // cỏ Pixel Crawler
-    const layer = (this.groundLayer = map.createBlankLayer('ground', ts, 0, 0).setDepth(-1000));
-    const rnd = seededRandom(this.mapW * 31 + this.mapH);
-    for (let x = 0; x < this.mapW; x++)
-      for (let y = 0; y < this.mapH; y++) {
-        const r = rnd();
-        // ô cỏ Pixel Crawler nối liền theo thứ tự 1-2-3 → xếp theo cột, không lật; điểm vài bông hoa
-        const t = layer.putTileAt((x % 3) + (r < 0.93 ? 0 : 4), x, y);
-        t.tint = this.sea.grassTint;
-      }
-    if (this.sea.snow) this.add.rectangle(0, 0, this.worldW, this.worldH, 0xffffff, 0.5).setOrigin(0).setDepth(-990);
+    this.ground = makeGround(this, this.mapId, this.mapW, this.mapH, this.sea.id);
+    this.add.image(0, 0, this.ground.key).setOrigin(0).setDepth(-1000).setTint(this.sea.groundTint ?? 0xffffff);
+    if (this.sea.snow) this.add.rectangle(0, 0, this.worldW, this.worldH, 0xffffff, 0.32).setOrigin(0).setDepth(-990); // phủ sương giá lên cả đường
   }
 
   // Vùng đất trống (đường đi): mép cỏ bo tròn tự nối khi vẽ (paintTerrain)
@@ -318,17 +352,27 @@ export default class WorldScene extends Phaser.Scene {
     const N8 = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
     for (const [kind, set, depth] of layers) {
       if (!set.size) continue;
+      const maskAt = (x, y) => N8.reduce((m, [dx, dy], i) => (!this.inMap(x + dx, y + dy) || set.has(key(x + dx, y + dy)) ? m | (1 << i) : m), 0);
+      if (kind === 'path') {
+        // đất gồ ghề dựng riêng cho cả bản đồ (src/ground.js)
+        this.dirtImg = this.add.image(0, 0, makeDirt(this, this.mapId, this.mapW, this.mapH, set, maskAt)).setOrigin(0).setDepth(depth);
+        continue;
+      }
+      if (kind === 'plaza' || kind === 'road') {
+        const style = kind === 'road' ? 'asphalt' : this.mapId === 'village' ? 'cobble' : 'slab';
+        this.paveImgs.push(this.add.image(0, 0, makePaving(this, style, this.mapId, this.mapW, this.mapH, set, maskAt, `ter_${kind}`)).setOrigin(0).setDepth(depth));
+        continue;
+      }
+      if (kind === 'water') {
+        this.add.image(0, 0, makeWater(this, this.mapId, this.mapW, this.mapH, set, this.sea.id === 'winter')).setOrigin(0).setDepth(depth);
+        continue;
+      }
       const map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: this.mapW, height: this.mapH });
-      const layer = map.createBlankLayer(kind, map.addTilesetImage(`ter_${kind}`), 0, 0).setDepth(depth);
+      const layer = map.createBlankLayer(kind, map.addTilesetImage(`ter_${kind}`, extrudeTiles(this, `ter_${kind}`), TILE, TILE, 1, 2), 0, 0).setDepth(depth);
       for (const k of set) {
         const [x, y] = k.split(',').map(Number);
-        let m = 0;
-        N8.forEach(([dx, dy], i) => {
-          if (!this.inMap(x + dx, y + dy) || set.has(key(x + dx, y + dy))) m |= 1 << i;
-        });
-        layer.putTileAt(m, x, y);
+        layer.putTileAt(maskAt(x, y), x, y);
       }
-      if (kind === 'water' && this.sea.id === 'winter') layer.forEachTile((t) => t.index >= 0 && (t.tint = 0xcfe0f0));
     }
   }
 
@@ -345,8 +389,11 @@ export default class WorldScene extends Phaser.Scene {
     const rnd = seededRandom(this.mapId.length * 977 + 13);
     const tint = this.sea.grassTint;
     const put = (px, py) => {
-      const img = this.add.image(px, py, 'pc_tufts', Math.floor(rnd() * 6)).setOrigin(0.5, 1).setDepth(-880).setFlipX(rnd() < 0.5);
-      if (tint !== 0xffffff) img.setTint(tint);
+      // bụi cỏ theo nền dưới chân: xanh / khô / cháy
+      const m = this.ground.at(px, py);
+      const row = m === MAT.dry ? 1 : m === MAT.singed || m === MAT.burnt ? 2 : 0;
+      const img = this.add.image(px, py, 'pc_tufts', row * 6 + Math.floor(rnd() * 6)).setOrigin(0.5, 1).setDepth(-880).setFlipX(rnd() < 0.5);
+      if (tint !== 0xffffff && !row) img.setTint(tint);
       img.phase = px * 0.045 + rnd() * 0.6; // lệch pha theo vị trí → đợt gió lan dọc đường
       img.tk = key(Math.floor(px / TILE), Math.floor((py - 1) / TILE));
       this.tufts.push(img);
@@ -368,6 +415,13 @@ export default class WorldScene extends Phaser.Scene {
         if (rnd() < 0.7) put(x * TILE + 3 + rnd() * 10, ey + rnd() * 2);
       }
     }
+    // Khóm cỏ rải rác giữa bãi: dày ở chỗ cỏ đậm và cỏ khô, lác đác cọng cháy
+    const near = { [MAT.deep]: 0.16, [MAT.dry]: 0.2, [MAT.singed]: 0.16, [MAT.burnt]: 0.12, [MAT.green]: 0.04, [MAT.light]: 0.03 };
+    for (let x = 0; x < this.mapW; x++)
+      for (let y = 0; y < this.mapH; y++) {
+        if (rnd() > (near[this.ground.at(x * TILE + 8, y * TILE + 10)] ?? 0) || !grassy(x, y)) continue;
+        put(x * TILE + 4 + rnd() * 8, y * TILE + 11 + rnd() * 4);
+      }
   }
 
   // Hình ao tự nhiên: hợp của các elip nằm trong khung (x, y, w, h); lobes = [[cx, cy, rx, ry], ...] thêm thùy phụ
@@ -386,14 +440,21 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   tree(px, py, kind) {
-    if (kind === undefined) {
-      const h = (Math.floor(px) * 7 + Math.floor(py) * 13) % 10;
-      kind = h < 6 ? 0 : h < 9 ? 1 : 2;
-    }
-    const img = this.add.image(px, py + 2, 'pc_trees', this.treeFrame(kind)).setOrigin(0.5, 1).setDepth(py);
-    this.fx.shadow(px, py, 24);
+    // rừng nhiều loại cây; cạnh nước thì là liễu
+    const h = Math.floor(Math.abs(Math.sin(px * 12.9898 + py * 78.233) * 43758.5453) % 20);
+    kind ??= h < 5 ? 'oak' : h < 8 ? 'oakwide' : h < 14 ? 'pine' : h < 17 ? 'birch' : 'pinelet';
+    const img = (typeof kind === 'string' ? this.add.image(px, py + 2, 'trees2', `${kind}_${state.season}`) : this.add.image(px, py + 2, 'pc_trees', this.treeFrame(kind))).setOrigin(0.5, 1).setDepth(py);
+    this.fx.shadow(px, py, 22);
+    this.fx.cast(img, -2);
     this.fx.sway(img);
     img.wallObj = this.addWall(px - 5, py - 6, 10, 5);
+    return img;
+  }
+
+  // Bụi rậm: không chặn đường, chỉ che chân cây
+  bush(px, py, r = 0) {
+    const img = this.add.image(Math.round(px), Math.round(py), 'trees2', `${r < 0.6 ? 'bush' : r < 0.8 ? 'bushred' : 'bushblue'}_${state.season}`).setOrigin(0.5, 1).setDepth(py);
+    this.fx.cast(img, -1);
     return img;
   }
 
@@ -434,6 +495,7 @@ export default class WorldScene extends Phaser.Scene {
         this.tweens.add({ targets: r, scaleX: 2.2, scaleY: 1.6, alpha: 0, duration: 1800, repeat: -1, delay: ((x * 13 + y * 7) % 9) * 220 });
       }
     this.fx.sparkleTiles(inner.length ? inner : tiles);
+    if (inner.length) this.fx.glints(inner);
   }
 
   // Ao chữ nhật cũ (giữ cho các bản đồ chưa chuyển): bo tròn thành hình elip
@@ -450,6 +512,17 @@ export default class WorldScene extends Phaser.Scene {
       if (!inGap('left', y)) this.tree(10, y);
       if (!inGap('right', y)) this.tree(this.worldW - 10, y);
     }
+    // Bìa rừng: hàng cây thưa phía trong + bụi rậm che chân
+    const rnd = seededRandom(this.mapW * 7 + this.mapH);
+    const inner = (side, px, py) => {
+      if (inGap(side, side === 'left' || side === 'right' ? py : px)) return;
+      const tx = Math.floor(px / TILE), ty = Math.floor((py - 1) / TILE);
+      if (!this.inMap(tx, ty) || [[0, 0], [1, 0], [-1, 0], [0, 1]].some(([a, b]) => this.blocked.has(key(tx + a, ty + b)) || this.isDirt(tx + a, ty + b) || this.statics.has(key(tx + a, ty + b)))) return;
+      if (rnd() < 0.62) this.bush(px, py, rnd());
+      else this.tree(px, py);
+    };
+    for (let x = 30; x < this.worldW - 20; x += 24 + rnd() * 22) inner('top', x, 46 + rnd() * 18), inner('bottom', x, this.worldH - 34 - rnd() * 12);
+    for (let y = 90; y < this.worldH - 40; y += 24 + rnd() * 20) inner('left', 30 + rnd() * 14, y), inner('right', this.worldW - 30 - rnd() * 14, y);
   }
 
   nineSlice(texture, frameFn, x0, y0, x1, y1, depth, tint) {
@@ -472,8 +545,8 @@ export default class WorldScene extends Phaser.Scene {
       if (r < 0.8) continue; // mặt cỏ đã có hoa văn, chỉ rải thêm ít bụi & hoa
       const img = r < 0.9
         ? this.add.image(tx * TILE, ty * TILE, 'pc_bushes', state.season + (pick < 0.3 ? 4 : 0)).setOrigin(0)
-        : this.add.image(tx * TILE, ty * TILE, 'objects', ['flowerWhite', 'flowerRed', 'clover'][Math.floor(pick * 3)]).setOrigin(0);
-      img.setDepth(-900);
+        : this.add.image(tx * TILE + 8, (ty + 1) * TILE, 'flora', ['flowerWhite', 'flowerRed', 'clover'][Math.floor(pick * 3)]).setOrigin(0.5, 1);
+      img.setDepth(r < 0.9 ? -900 : (ty + 1) * TILE - 6);
       this.decor.set(k, img);
     }
   }
@@ -516,11 +589,10 @@ export default class WorldScene extends Phaser.Scene {
 
     // Nhà
     const hx = 3 * TILE, hy = 8 * TILE;
-    // Nhà Farm RPG (72x95, cửa có sẵn ở x≈47 → trùng chỗ cửa cũ hx+48)
-    this.add.image(hx, hy, 'pc_house').setOrigin(0, 1).setDepth(hy);
-    this.fx.shadow(hx + 36, hy - 2, 70);
-    for (const [lx, ly, sz] of [[23, 25, 30], [36, 50, 24]]) this.fx.light(hx + lx, hy - ly, sz);
-    this.addWall(hx + 5, hy - 56, 62, 54);
+    // Nhà 96x120 cùng kiểu nhà làng (tools/make_village.py 'home'), cửa ở cột ô 6–7
+    // (nhà rộng 6 ô: dọn cây, đá, cỏ mọc sẵn trong nền nhà ở ván cũ)
+    for (let x = 3; x <= 8; x++) for (let y = 1; y <= 7; y++) if (PEN_CLEARABLE[state.objects[key(x, y)]?.type]) delete state.objects[key(x, y)];
+    this.villageHouse('home', hx / TILE, hy / TILE - 1);
     // Cả mặt trước nhà đều là cửa; đi thẳng vào là tự vào (xem doorAssist)
     const enterHome = () => ({ label: 'Vào nhà', door: true, run: () => this.changeMap('home', HOME.enter) });
     for (let x = FARM.door.x - 1; x <= FARM.door.x + 1; x++) this.statics.set(key(x, FARM.door.y), enterHome);
@@ -558,8 +630,8 @@ export default class WorldScene extends Phaser.Scene {
     for (const [x0, y0, x1, y1] of FARM.paths) this.dirtArea(x0, y0, x1, y1);
     for (const e of [...FARM.exit, ...FARM.northExit]) this.exits.set(key(e.x, e.y), { map: 'village', spawn: VILLAGE.fromFarm });
     const ns = FARM.northSign;
-    this.add.image(ns.x * TILE + 8, (ns.y + 1) * TILE, 'nature', 'sign').setOrigin(0.5, 1).setDepth((ns.y + 1) * TILE);
-    this.add.text(ns.x * TILE + 8, ns.y * TILE - 4, '↑ Thị trấn', { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '40px', color: '#fee1b8', stroke: '#3d3333', strokeThickness: 8 }).setScale(0.25).setOrigin(0.5, 1).setDepth(9000);
+    this.add.image(ns.x * TILE + 8, (ns.y + 1) * TILE, 'flora', 'sign').setOrigin(0.5, 1).setDepth((ns.y + 1) * TILE);
+    this.add.text(ns.x * TILE + 8, ns.y * TILE - 4, '↑ Thị trấn', { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '40px', color: '#fee1b8', stroke: '#3d3333', strokeThickness: 8 }).setScale(this.txtK).setOrigin(0.5, 1).setDepth(9000);
     for (const e of FARM.southExit) this.exits.set(key(e.x, e.y), { map: 'forest', spawn: FOREST.fromFarm });
 
     // Ruộng có rào, cổng bên phải
@@ -615,8 +687,8 @@ export default class WorldScene extends Phaser.Scene {
       const k = key(x, y);
       if (isGap(x, y) || state.tiles[k] || this.blocked.has(k)) return;
       if (state.objects) delete state.objects[k]; // ván mới vào làng trước khi nông trại được tạo
-      this.add.image(x * TILE + 8, (y + 1) * TILE, 'fp_fence', frame).setOrigin(0.5, 1).setDepth((y + 1) * TILE - 2);
-      this.fx.shadow(x * TILE + 8, (y + 1) * TILE - 1, frame === 1 ? 8 : 16);
+      const post = this.add.image(x * TILE + 8, (y + 1) * TILE, 'fp_fence', frame).setOrigin(0.5, 1).setDepth((y + 1) * TILE - 2);
+      this.fx.cast(post);
       this.addWall(x * TILE + 3, y * TILE + 4, 10, 10);
       this.removeDecor(k);
     };
@@ -637,13 +709,13 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   flowerBed([x0, y0, x1, y1], seed = 0) {
-    const kinds = ['flowerRed', 'flowerWhite', 'flowerRed', 'clover'];
+    const kinds = ['flowerRed', 'flowerWhite', 'wild_pink', 'wild_yellow'];
     for (let x = x0; x <= x1; x++)
       for (let y = y0; y <= y1; y++) {
         const k = key(x, y);
         delete state.objects[k];
         this.removeDecor(k);
-        this.add.image(x * TILE + 8, (y + 1) * TILE, 'objects', kinds[(x + y + seed) % kinds.length]).setOrigin(0.5, 1).setDepth((y + 1) * TILE - 3);
+        this.add.image(x * TILE + 8, (y + 1) * TILE, 'flora', kinds[(x + y + seed) % kinds.length]).setOrigin(0.5, 1).setDepth((y + 1) * TILE - 3);
       }
   }
 
@@ -663,7 +735,7 @@ export default class WorldScene extends Phaser.Scene {
     const st = state.buildings[id];
     if (!st) {
       const s = cfg.sign;
-      this.add.image(s.x * TILE + 8, (s.y + 1) * TILE, 'nature', 'sign').setOrigin(0.5, 1).setDepth((s.y + 1) * TILE);
+      this.add.image(s.x * TILE + 8, (s.y + 1) * TILE, 'flora', 'sign').setOrigin(0.5, 1).setDepth((s.y + 1) * TILE);
       this.addWall(s.x * TILE + 3, s.y * TILE + 8, 10, 8);
       this.statics.set(key(s.x, s.y), () => ({
         act: false,
@@ -688,7 +760,7 @@ export default class WorldScene extends Phaser.Scene {
       const bw = 56;
       const bg = this.add.rectangle(cx, cy, bw + 4, 9, 0x0d0a0b, 0.7).setDepth(8990).setStrokeStyle(1, 0xffffff, 0.3);
       const bar = this.add.rectangle(cx - bw / 2, cy, 0, 5, 0xf2bd3c).setOrigin(0, 0.5).setDepth(8991);
-      const label = this.add.text(cx, cy - 7, '', { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '40px', color: '#fff3d6', stroke: '#0d0a0b', strokeThickness: 8 }).setScale(0.25).setOrigin(0.5, 1).setDepth(8992);
+      const label = this.add.text(cx, cy - 7, '', { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '40px', color: '#fff3d6', stroke: '#0d0a0b', strokeThickness: 8 }).setScale(this.txtK).setOrigin(0.5, 1).setDepth(8992);
       const upd = () => {
         const l = left();
         bar.width = bw * Phaser.Math.Clamp(1 - l / total, 0, 1);
@@ -794,7 +866,7 @@ export default class WorldScene extends Phaser.Scene {
   toolsGift() {
     if (state.intro !== 'night') return;
     const p = this.player;
-    const nam = this.add.sprite(p.x - 70, p.y + 12, 'npc_nam', 16).setOrigin(0.5, 1).play('npc_nam_right').setDepth(p.y + 12);
+    const nam = this.add.sprite(p.x - 70, p.y + 12, 'npc_nam', 32).setOrigin(0.5, NPC_FOOT).setScale(0.5).play('npc_nam_right').setDepth(p.y + 12);
     this.fx.followShadow?.(nam, 13, -1);
     this.tweens.add({
       targets: nam, x: p.x - 22, duration: 1400,
@@ -1024,31 +1096,33 @@ export default class WorldScene extends Phaser.Scene {
     for (const [x0, y0, x1, y1] of V.roads) this.dirtArea(x0, y0, x1, y1);
     this.plazaArea(pl.x0, pl.y0, pl.x1, pl.y1);
     for (const e of V.exit) this.exits.set(key(e.x, e.y), { map: 'farm', spawn: FARM.fromVillage });
-    // Cuối đường phía đông: lên Mỏ đá (mở theo uy tín)
-    this.dirtArea(50, 13, 51, 14);
+    // Lát đá từ phố vào tận cửa từng nhà
+    for (const [, x, yB] of V.houses) this.plazaArea(x + 3, yB + 1, x + 4, yB + 3);
+    for (const S of Object.values(SHOPS)) this.plazaArea(S.x + 1, S.yB + 1, S.x + 5, S.yB + 3);
+    // Cuối đường phía đông: lên Bãi phế liệu (mở theo uy tín)
+    const ex = V.w - 1, [ey, ey1] = V.east;
     const qOpen = unlocked('quarry');
-    for (const y of [13, 14]) {
-      if (qOpen) this.exits.set(key(51, y), { map: 'quarry', spawn: QUARRY.fromVillage });
+    for (const y of V.east) {
+      if (qOpen) this.exits.set(key(ex, y), { map: 'quarry', spawn: QUARRY.fromVillage });
       else {
-        this.addWall(50 * TILE, y * TILE, 2 * TILE, TILE);
-        for (const x of [49, 50, 51]) this.statics.set(key(x, y), () => ({ act: false, label: `Đường tới Bãi phế liệu — mở ở uy tín cấp ${needLevel('quarry')}` }));
+        this.addWall((ex - 1) * TILE, y * TILE, 2 * TILE, TILE);
+        for (const x of [ex - 2, ex - 1, ex]) this.statics.set(key(x, y), () => ({ act: false, label: `Đường tới Bãi phế liệu — mở ở uy tín cấp ${needLevel('quarry')}` }));
       }
     }
-    this.add.image(49 * TILE + 8, 13 * TILE, 'nature', 'sign').setOrigin(0.5, 1).setDepth(13 * TILE);
+    this.add.image((ex - 2) * TILE + 8, ey * TILE, 'flora', 'sign').setOrigin(0.5, 1).setDepth(ey * TILE);
     this.add
-      .text(49 * TILE + 8, 12 * TILE - 4, qOpen ? 'Bãi phế liệu →' : `Bãi phế liệu (uy tín ${needLevel('quarry')})`, { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '36px', color: '#fee1b8', stroke: '#3d3333', strokeThickness: 7 })
-      .setScale(0.25)
+      .text((ex - 2) * TILE + 8, (ey - 1) * TILE - 4, qOpen ? 'Bãi phế liệu →' : `Bãi phế liệu (uy tín ${needLevel('quarry')})`, { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '36px', color: '#fee1b8', stroke: '#3d3333', strokeThickness: 7 })
+      .setScale(this.txtK)
       .setOrigin(0.5, 1)
       .setDepth(9000);
-    if (!qOpen) for (const y of [13, 14]) this.add.image(51 * TILE + 8, (y + 1) * TILE, 'pc_nature', 0).setOrigin(0.5, 1).setDepth((y + 1) * TILE).setTint(0xd6c2a8);
+    if (!qOpen) for (const y of V.east) this.add.image(ex * TILE + 8, (y + 1) * TILE, 'flora', 'rock0').setOrigin(0.5, 1).setDepth((y + 1) * TILE).setTint(0xe6d8c4);
 
-    this.borderTrees({ left: [9, 14], right: [12, 15] });
+    this.borderTrees({ left: [12, 17], right: [ey - 1, ey1 + 1], bottom: [V.south[0] - 1, V.south[1] + 1] });
 
     // Cửa hàng: bấm vào nhà để bước vào trong (chủ tiệm đứng sau quầy)
     const festToday = todayFestival();
     for (const [id, S] of Object.entries(SHOPS)) {
-      const img = this.building('nhouse', S.frame, S.x, S.yB, 2);
-      this.fx.light(img.x + img.width / 2, img.y - 12, 54);
+      const img = this.villageHouse(S.frame, S.x, S.yB);
       const w = Math.ceil(img.width / TILE);
       const enter = () => {
         if (festToday) return { act: false, label: `${S.title} — hôm nay nghỉ, cả làng đi lễ hội` };
@@ -1058,27 +1132,33 @@ export default class WorldScene extends Phaser.Scene {
       for (let x = S.x; x < S.x + w; x++) for (let y = S.yB - 1; y <= S.yB; y++) this.statics.set(key(x, y), enter);
       this.statics.set(key(S.door.x, S.door.y - 1), enter);
     }
-    this.building('nhouse', 'market', 31, 7, 2);
+    const [hx, hy] = V.hall;
+    this.villageHouse('hall', hx, hy);
+    for (let x = hx; x < hx + 6; x++) for (const y of [hy - 1, hy]) this.statics.set(key(x, y), () => ({ act: false, label: 'Nhà kho chung của làng — cửa đóng' }));
 
     // Nhà dân
     for (const [frame, x, yB] of V.houses) {
-      const h = this.building('nhouse', frame, x, yB, 2);
-      this.fx.light(h.x + h.width / 2, h.y - 12, 40);
+      this.villageHouse(frame, x, yB);
     }
-    // Sân nhà có rào (nhà phía tây)
-    this.fenceRect([2, 2, 7, 7], [{ x: 4, y: 7 }, { x: 5, y: 7 }], true);
+    // Mỗi nhà một khoảnh sân có rào, cổng mở thẳng ra phố
+    for (const [, x, yB] of V.houses) this.fenceRect([x - 1, yB, x + 6, yB + 3], [{ x: x + 3, y: yB + 3 }, { x: x + 4, y: yB + 3 }], true);
 
     // Ao làng
-    this.drawWater(40, 22, 45, 25);
+    this.addWater(this.pondShape({ x: 49, y: 33, w: 12, h: 8 }, [[52, 38.5, 3.2, 2.2], [58, 35, 2.8, 2]]));
 
     // Cổng phía nam: ra Thị trấn bỏ hoang (vùng zombie)
-    this.dirtArea(19, 32, 20, 33);
-    for (const x of [19, 20]) this.exits.set(key(x, 33), { map: 'town', spawn: TOWN.fromVillage });
+    for (const x of V.south) this.exits.set(key(x, V.h - 1), { map: 'town', spawn: TOWN.fromVillage });
 
-    // Quảng trường: đài phun nước ở giữa (decorateVillage), bồn hoa 4 góc
-    V.flowerBeds.forEach((r, i) => this.flowerBed(r, i));
+    // Quảng trường: lửa trại ở giữa (decorateVillage), bồn hoa 4 góc
+    for (const [x, y, k] of V.beds) {
+      if (this.sea.id === 'winter' || this.blocked.has(key(x, y)) || this.isDirt(x, y)) continue;
+      this.removeDecor(key(x, y));
+      const f = this.add.image(x * TILE + 8, (y + 1) * TILE - 1, 'village', `bed_${k}`).setOrigin(0.5, 1).setDepth((y + 1) * TILE - 4);
+      this.decor.set(key(x, y), f);
+    }
     // Hàng cây ven đường & các cụm cây
-    V.trees.forEach(([x, y]) => this.tree(x * TILE + 8, (y + 1) * TILE));
+    V.trees.forEach(([x, y, k]) => this.tree(x * TILE + 8, (y + 1) * TILE, k));
+    V.bushes.forEach(([x, y], i) => !this.isDirt(x, y) && !this.blocked.has(key(x, y)) && this.bush(x * TILE + 8, (y + 1) * TILE - 2, (i * 0.37) % 1));
     V.groves.forEach((r, i) => this.forestBand(r, 500 + i));
 
     // Bảng nhiệm vụ
@@ -1094,7 +1174,7 @@ export default class WorldScene extends Phaser.Scene {
 
     // NPC: do spawnScheduled() đặt theo lịch sinh hoạt (lễ hội thì tụ tập quảng trường)
     this.festSpots = fest ? (() => {
-      const spots = [[20, 13], [16, 13], [24, 13], [18, 17], [22, 17], [20, 17]];
+      const spots = [[30, 18], [26, 18], [35, 18], [27, 22], [34, 22], [32, 22], [28, 18], [25, 21], [36, 20]];
       const others = Object.keys(SCHEDULE).filter((id) => id !== fest.host);
       return Object.fromEntries(Object.keys(SCHEDULE).map((id) => {
         const [x, y] = fest.host === id ? spots[0] : spots[1 + others.indexOf(id)];
@@ -1105,8 +1185,8 @@ export default class WorldScene extends Phaser.Scene {
     // Nhà dân: nhà có chủ thì vào chơi được
     V.houses.forEach(([frame, x, yB], idx) => {
       const hid = Object.keys(HOUSES).find((k) => HOUSES[k].house === idx);
-      const w = Math.ceil((this.textures.getFrame('nhouse', frame)?.width || 48) / TILE);
-      const back = { x: x + Math.floor(w / 2), y: yB + 1 };
+      const w = Math.ceil((this.textures.getFrame('village', frame)?.width || 64) / TILE);
+      const back = { x: x + 3, y: yB + 1 };
       const enter = () => {
         if (!hid) return { act: false, label: 'Nhà dân — cửa đóng' };
         const Hs = HOUSES[hid];
@@ -1128,7 +1208,7 @@ export default class WorldScene extends Phaser.Scene {
     spots.forEach(([x, y], i) => {
       if (this.blocked.has(key(x, y))) return;
       let img;
-      if (f.decor === 'flower') img = this.add.image(x * TILE + 8, (y + 1) * TILE, 'objects', i % 2 ? 'flowerRed' : 'flowerWhite');
+      if (f.decor === 'flower') img = this.add.image(x * TILE + 8, (y + 1) * TILE, 'flora', i % 2 ? 'flowerRed' : 'flowerWhite');
       else {
         img = this.add.image(x * TILE + 8, (y + 1) * TILE, 'nhouse', `banner${i % 6}`);
         if (f.decor === 'lantern') {
@@ -1141,7 +1221,7 @@ export default class WorldScene extends Phaser.Scene {
     });
     this.add
       .text(((pl.x0 + pl.x1) / 2) * TILE + 8, pl.y0 * TILE + 4, f.name, { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '56px', color: '#fdd179', stroke: '#3d3333', strokeThickness: 10 })
-      .setScale(0.25)
+      .setScale(this.txtK)
       .setOrigin(0.5, 0)
       .setDepth(-800);
   }
@@ -1162,23 +1242,22 @@ export default class WorldScene extends Phaser.Scene {
     const sheet = id;
     // Các khung giờ NPC có mặt ở bản đồ này: [{ from, to, x, y, r }]
     const slots = cfg.slots || [{ from: cfg.from ?? 0, to: cfg.to ?? 24, x: cfg.x, y: cfg.y, r: cfg.r || 0 }];
-    // Khung 32x32 giống nhân vật chính: chân ở hàng 31 → gốc dưới khung đặt tại đáy ô
-    const kid = NPCS[id].sheet === 'Child';
-    const sprite = this.add.sprite(cfg.x * TILE + 8, (cfg.y + 1) * TILE, `npc_${id}`, 16).setOrigin(0.5, 1).setScale(kid ? 0.8 : 1); // trẻ con nhỏ hơn
+    // Khung 96 vẽ thu nửa; bàn chân đặt tại đáy ô
+    const sprite = this.add.sprite(cfg.x * TILE + 8, (cfg.y + 1) * TILE, `npc_${id}`, 32).setOrigin(0.5, NPC_FOOT).setScale(0.5);
     sprite.play(`npc_${id}_idle_down`);
     // Đỉnh đầu thật (NPC không đội mũ / trẻ con thấp hơn) để đặt tên cho sát
     let headTop = 0;
-    while (headTop < 31 && ![...Array(32).keys()].some((x) => this.textures.getPixelAlpha(x, headTop, `npc_${id}`, 16))) headTop++;
+    while (headTop < 80 && ![...Array(48).keys()].some((x) => this.textures.getPixelAlpha(24 + x, headTop, `npc_${id}`, 32))) headTop++;
     this.fx.followShadow(sprite, 13, -1);
     const name = this.add
       .text(0, 0, NPCS[id].name, { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '34px', color: '#fee1b8', stroke: '#3d3333', strokeThickness: 7 })
-      .setScale(0.25)
+      .setScale(this.txtK)
       .setOrigin(0.5, 1)
       .setDepth(8900);
     const m = {
       kind: 'npc',
       id,
-      nameDy: (32 - headTop) * (kid ? 0.8 : 1) - 3,
+      nameDy: (NPC_FOOT * 96 - headTop) / 2 + 1,
       sprite,
       name,
       home: cfg,
@@ -1259,9 +1338,9 @@ export default class WorldScene extends Phaser.Scene {
   // =========================================================
   createPlayer(tx, ty) {
     this.player = this.physics.add.sprite(tx * TILE + 8, ty * TILE - 5, 'hero', 3 * 8);
-    // khung 64x64 (Pixel Crawler): chân ở hàng 47 → đặt gốc để chân nằm như nông dân cũ
-    this.player.setOrigin(0.5, 35 / 64);
-    this.player.body.setSize(8, 5).setOffset(28, 46);
+    // khung 128 vẽ thu nửa (ngoài trời zoom 2 → nét 1:1); gốc đặt sao cho bàn chân cách tâm 13px
+    this.player.setScale(0.5).setOrigin(0.5, 0.599);
+    this.player.body.setSize(16, 10).setOffset(56, 98);
     this.player.setCollideWorldBounds(true);
     this.physics.add.collider(this.player, this.walls);
     this.facing = { x: 0, y: 1 };
@@ -1284,9 +1363,9 @@ export default class WorldScene extends Phaser.Scene {
     p.anims.play(`hero2_${moving ? 'walk' : 'idle'}_${view}`, true);
   }
 
-  // Động tác theo hướng nhìn: hoe | can | plant | harvest | axe | pickaxe | attack | fish | hit
+  // Động tác theo hướng nhìn: hoe | can | plant | harvest | axe | pickaxe | attack | hit
   playAction(kind) {
-    const k = { hoe: 'crush', pickaxe: 'crush', axe: 'slice', can: 'water', plant: 'collect', harvest: 'collect', attack: 'pierce' }[kind] || kind;
+    const k = { pickaxe: 'pick', can: 'water', plant: 'collect', harvest: 'collect', attack: heldWeapon()?.id === 'w_bat' ? 'bat' : 'blade' }[kind] || kind;
     const dir = this.facingName();
     const view = dir === 'down' ? 'front' : dir === 'up' ? 'back' : 'side';
     const anim = this.anims.get(`hero2_${k}_${view}`);
@@ -1298,6 +1377,13 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   setupInput() {
+    // Né: lướt nhanh một đoạn, không bị cắn trong lúc lướt
+    const dodge = () => this.dodge();
+    this.input.keyboard.on('keydown-SHIFT', dodge);
+    bus.on('dodge', dodge);
+    this.events.once('shutdown', () => bus.off('dodge', dodge));
+    this.dodgeUntil = this.dodgeNext = this.stepAt = 0;
+    this.dodgeV = null;
     this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT');
     this.input.keyboard.addCapture('SPACE,UP,DOWN,LEFT,RIGHT');
     const act = () => {
@@ -1313,12 +1399,32 @@ export default class WorldScene extends Phaser.Scene {
     this.input.keyboard.on('keydown-SPACE', act);
     this.input.keyboard.on('keydown-E', act);
     // Nút "Làm" trên điện thoại
-    const touchAct = () => {
-      act();
+    // (giữ nút = rep: chỉ làm tiếp việc lặp được). Có việc trước mặt thì làm việc đó, không thì mới vung vũ khí.
+    const touchAct = (rep) => {
+      if (ui.modal || ui.transition || ui.cine || !this.target) return;
       this.inputMode = 'touch';
+      if (!this.target.mover) this.autoTool(this.target, true);
+      const a = this.actionAt(this.target);
+      if (a?.run && a.act !== false) return void a.run();
+      if (this.combat && heldWeapon()) return void this.combat.attack();
+      if (rep) return;
+      if (a?.label) toast(a.label);
+      else this.whyNoAction(this.target);
     };
+    // Nút "Đánh": đang cầm gì cũng tự đổi sang vũ khí
+    const touchAttack = () => {
+      if (ui.modal || ui.transition || ui.cine || !this.combat) return;
+      this.inputMode = 'touch';
+      const w = pickWeapon();
+      if (!w) return;
+      if (state.sel !== w.key) (state.sel = w.key), changed();
+      this.combat.attack();
+    };
+    const quickEat = (id) => !ui.modal && !ui.transition && count(id) > 0 && this.eat(id);
     bus.on('action', touchAct);
-    this.events.once('shutdown', () => bus.off('action', touchAct));
+    bus.on('attack', touchAttack);
+    bus.on('quickEat', quickEat);
+    this.events.once('shutdown', () => (bus.off('action', touchAct), bus.off('attack', touchAttack), bus.off('quickEat', quickEat)));
 
     this.inputMode = isTouchDevice(this.sys.game) ? 'touch' : 'key';
     this.hover = null;
@@ -1334,15 +1440,48 @@ export default class WorldScene extends Phaser.Scene {
     });
   }
 
+  dodge() {
+    const now = this.time.now;
+    if (ui.modal || ui.transition || ui.deco || ui.cine || this.penMove || now < this.dodgeNext) return;
+    this.cancelPath();
+    const v = this.player.body.velocity;
+    const len = Math.hypot(v.x, v.y);
+    const d = len > 5 ? { x: v.x / len, y: v.y / len } : { x: this.facing.x, y: this.facing.y };
+    this.dodgeV = d;
+    this.dodgeUntil = now + 210;
+    this.dodgeNext = now + 750;
+    this.actionUntil = 0;
+    if (this.combat) this.combat.invulnUntil = Math.max(this.combat.invulnUntil, now + 300);
+    sfx('dodge', 0.5);
+    // bóng mờ kéo theo
+    for (let i = 0; i < 4; i++)
+      this.time.delayedCall(i * 50, () => {
+        const p = this.player;
+        const g = this.add.image(p.x, p.y, p.texture.key, p.frame.name).setOrigin(p.originX, p.originY).setFlipX(p.flipX).setDepth(p.depth - 1).setAlpha(0.45).setTint(0xbfd8ff);
+        this.tweens.add({ targets: g, alpha: 0, duration: 240, onComplete: () => g.destroy() });
+      });
+  }
+
+  // Tiếng bước chân theo mặt đất đang đứng
+  footstep(time) {
+    if (time < this.stepAt) return;
+    this.stepAt = time + 310;
+    const k = key(Math.floor(this.player.x / TILE), Math.floor((this.player.body.bottom - 1) / TILE));
+    const T = this.terrain;
+    const kind = ['home', 'shop', 'npchome', 'ruin', 'pen'].includes(this.mapId) ? 'wood' : this.mapId === 'mine' || T.plaza.has(k) || T.road.has(k) ? 'stone' : this.mapId === 'quarry' || T.path.has(k) || T.sand.has(k) || state.tiles?.[k] && this.mapId === 'farm' ? 'dirt' : 'grass';
+    sfx(`step_${kind}`, 0.5);
+  }
+
   update(time, delta) {
     this.fx.update(time, delta);
     if (this.tufts?.length) {
       // gió: nghiêng hẳn về một phía rồi bật lại, kèm cơn gió mạnh thỉnh thoảng
-      const t = time / 1000, gust = 0.6 + 0.4 * Math.sin(t * 0.37);
+      const t = this.fx.gustT, w = this.fx.gust;
+      const lean = 1 + 5 * w, amp = Math.min(17, 2 + 10 * w);
       const cam = this.cameras.main.worldView;
       for (const g of this.tufts) {
         if (g.x < cam.x - 20 || g.x > cam.right + 20 || g.y < cam.y - 20 || g.y > cam.bottom + 30) continue;
-        g.angle = 3 + 9 * gust * Math.sin(t * 2.1 - g.phase);
+        g.angle = lean + amp * Math.sin(t * 2.1 - g.phase);
       }
     }
     const k = this.keys;
@@ -1374,11 +1513,13 @@ export default class WorldScene extends Phaser.Scene {
       if (dir) ({ x: vx, y: vy } = dir);
     }
     const v = new Phaser.Math.Vector2(vx, vy).normalize().scale(PLAYER_SPEED);
-    if (this.knock && time < this.knock.until) p.setVelocity(this.knock.x, this.knock.y);
+    if (time < this.dodgeUntil && this.dodgeV && !frozen) p.setVelocity(this.dodgeV.x * 170, this.dodgeV.y * 170);
+    else if (this.knock && time < this.knock.until) p.setVelocity(this.knock.x, this.knock.y);
     else p.setVelocity(v.x, v.y);
     if (vx || vy) {
       this.facing = Math.abs(vx) >= Math.abs(vy) ? { x: Math.sign(vx), y: 0 } : { x: 0, y: Math.sign(vy) };
       this.setPose(true);
+      this.footstep(time);
     } else this.setPose(false);
     p.setDepth(p.body.bottom);
 
@@ -1401,6 +1542,11 @@ export default class WorldScene extends Phaser.Scene {
       const near = this.nearInteractable();
       if (near) this.target = near;
     }
+    // Trước mặt không có việc làm được (đất trống, bụi đã hái...) → món còn hái / nhặt được ở sát bên
+    if (!this.target.mover) {
+      const a = this.actionAt(this.target);
+      if (!a || (a.act === false && !/c[ầâ][nm] (Rìu|Cuốc chim)/.test(a.label))) this.target = this.nearPickup(tx, ty) || this.target;
+    }
     if (!frozen && (vx || vy) && this.doorAssist(tx, ty, vx, vy, time)) return;
     // Tự đổi dụng cụ khi đi ngang cây / đá (ô trước mặt trước, rồi các ô sát bên)
     if (!frozen) {
@@ -1417,11 +1563,35 @@ export default class WorldScene extends Phaser.Scene {
     this.cursor.setVisible(false); // không hiện ô trắng chọn ô
 
     const a = frozen ? null : this.actionAt(shown);
+    ui.act = a ? { label: a.label, ok: a.act !== false } : null;
+    this.markTarget(shown, a, time);
     const hint = a ? (a.act !== false ? PREFIX[this.inputMode] : '') + a.label : '';
     if (hint !== this.lastHint) {
       this.lastHint = hint;
       bus.emit('hint', hint);
     }
+  }
+
+  // Hoa, lá, nấm... hái được ở ngay chân hoặc sát bên (không cần quay mặt đúng ô)
+  nearPickup(tx, ty) {
+    const f = this.facing;
+    for (const [dx, dy] of [[0, 0], [f.x, f.y], [0, -1], [1, 0], [-1, 0], [0, 1], [1, -1], [-1, -1], [1, 1], [-1, 1]]) {
+      const st = this.statics.get(key(tx + dx, ty + dy));
+      if ((st?.pick || st?.decor) && st(selected())?.act !== false) return { tx: tx + dx, ty: ty + dy };
+    }
+    return null;
+  }
+
+  // Điện thoại: mũi tên nhún trên món đang nhắm tới, để biết nút to sẽ tác động vào đâu
+  markTarget(t, a, time) {
+    const show = this.inputMode === 'touch' && a?.run && a.act !== false && !a.self && (t.mover || this.statics.has(key(t.tx, t.ty)));
+    if (!this.mark?.active) this.mark = this.add.image(0, 0, 'touch', 'arrow').setOrigin(0.5, 1).setScale(0.6).setDepth(9400);
+    this.mark.setVisible(!!show);
+    if (!show) return;
+    const sp = t.mover?.sprite, d = this.decor.get(key(t.tx, t.ty)) || this.interactables.find((i) => i.tx === t.tx && i.ty === t.ty)?.img;
+    const o = sp || (d?.active ? d : null);
+    const top = o ? o.y - o.displayHeight * o.originY : t.ty * TILE - 2;
+    this.mark.setPosition(o ? o.x + o.displayWidth * (0.5 - o.originX) : t.tx * TILE + 8, top - 1 + Math.sin(time / 160) * 1.5);
   }
 
   // Vật tương tác gần nhất mà người chơi đang đứng sát (≤ 8px quanh hình)
@@ -1873,7 +2043,7 @@ export default class WorldScene extends Phaser.Scene {
           this.hit(o, k, tx, ty, 'axe', 'chop', () => {
             const h = this.objHives?.get(k);
             this.objHives?.delete(k); // giữ tổ ong lại để diễn cảnh rơi
-            this.setObject(k, { type: 'stump', hp: 3, v: 0 }, 'wood', 4);
+            this.setObject(k, { type: 'stump', hp: 3, v: o.v || 0 }, 'wood', 4); // gốc cùng loại với cây vừa chặt
             if (h) this.dropHive(h, (ty + 1) * TILE);
           }));
       case 'stump':
@@ -1917,7 +2087,7 @@ export default class WorldScene extends Phaser.Scene {
 
   hit(o, k, tx, ty, toolId, sound, onBreak) {
     if (!useEnergy(energyCost(toolId))) return;
-    this.playAction('axe');
+    this.playAction(toolId === 'pickaxe' ? 'pickaxe' : 'axe');
     sfx(sound);
     o.hp -= toolLv(toolId);
     const spr = this.objSprites.get(k);
@@ -2191,8 +2361,10 @@ export default class WorldScene extends Phaser.Scene {
       this.soilSprites.delete(k);
       return;
     }
-    // Ụ đất riêng từng ô (3 biến thể để không lặp), đất ướt sẫm màu
-    const frame = (t.watered ? 3 : 0) + ((tx * 7 + ty * 13) % 3);
+    // Luống liền mạch: viền chỉ có ở mép ngoài đám ruộng; đất ướt sẫm màu (tools/make_soil.py)
+    const on = (x, y) => (state.tiles[key(x, y)] ? 1 : 0);
+    const mask = on(tx, ty - 1) | (on(tx, ty + 1) << 1) | (on(tx - 1, ty) << 2) | (on(tx + 1, ty) << 3);
+    const frame = ((t.watered ? 2 : 0) + ((tx * 7 + ty * 13) % 2)) * 16 + mask;
     if (!s) {
       s = this.add.image(tx * TILE, ty * TILE, 'fp_soil', frame).setOrigin(0).setDepth(-700);
       this.soilSprites.set(k, s);
@@ -2340,16 +2512,16 @@ export default class WorldScene extends Phaser.Scene {
     let img;
     switch (o.type) {
       case 'tree':
-        img = this.add.image(bx, by + 2, 'pc_trees', this.treeFrame(o.v ? 2 : 0));
+        img = this.add.image(bx, by + 2, 'trees2', `${o.v ? 'birch' : 'young'}_${state.season}`);
         break;
       case 'stump':
-        img = this.add.image(bx, by, 'pc_bushes', 8);
+        img = this.add.image(bx, by, 'trees2', `${o.v ? 'stumpbirch' : 'stump'}_${state.season}`);
         break;
       case 'rock':
-        img = this.add.image(bx, by, 'pc_nature', o.v ? 1 : 0).setFlipX(!!o.v);
+        img = this.add.image(bx, by, 'flora', o.v ? 'rock1' : 'rock0').setFlipX((x * 7 + y) % 2 === 0);
         break;
       case 'branch':
-        img = this.add.image(bx, by, 'pc_nature', o.v ? 3 : 2);
+        img = this.add.image(bx, by, 'flora', o.v ? 'branch1' : 'branch0').setFlipX((x + y * 3) % 2 === 0);
         break;
       case 'weed':
         img = this.add.image(bx, by, 'pc_bushes', state.season + (o.v ? 4 : 0));
@@ -2389,6 +2561,7 @@ export default class WorldScene extends Phaser.Scene {
     if (shw) {
       this.objShadows = this.objShadows || new Map();
       this.objShadows.set(k, this.fx.shadow(bx, by - 1, shw));
+      if (o.type !== 'sprinkler') this.fx.cast(img, o.type === 'tree' ? -2 : 0);
     }
     if (o.type === 'tree') {
       this.fx.sway(img);
@@ -2503,6 +2676,7 @@ export default class WorldScene extends Phaser.Scene {
           state.pickDay = { ...(state.pickDay || {}), [pk]: dayNum() };
           // cây rung 3 nhịp rồi đổ nghiêng, mờ dần → để lại gốc
           this.tweens.killTweensOf(tree);
+          this.fx.stopSway(tree); // để cây tự do đổ
           this.tweens.add({
             targets: tree, x: tree.x + 2, duration: 60, yoyo: true, repeat: 2,
             onComplete: () => {
@@ -2545,7 +2719,7 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   floatText(x, y, text, color) {
-    const t = this.add.text(x, y, text, { fontFamily: 'Arial', fontSize: '40px', color }).setScale(0.25).setOrigin(0.5).setDepth(8600);
+    const t = this.add.text(x, y, text, { fontFamily: 'Arial', fontSize: '40px', color }).setScale(this.txtK).setOrigin(0.5).setDepth(8600);
     this.tweens.add({ targets: t, y: y - 12, alpha: 0, duration: 900, onComplete: () => t.destroy() });
   }
 }

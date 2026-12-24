@@ -1,4 +1,5 @@
 // Bên trong nhà: phòng theo cấp nhà, giấy dán tường & sàn tuỳ chọn, nội thất tự sắp xếp (chế độ Trang trí)
+import { roomFrame, roomCamera, wallY, furnLight } from './room.js';
 import { TILE } from '../config.js';
 import { state, bus, changed, toast, sfx, save, ui } from '../state.js';
 import { kitchenPanel } from '../shops.js';
@@ -21,20 +22,9 @@ const furnTex = (f) => f.tex || 'furn';
 export function buildHome(s) {
   ensureHome();
   const { w, h, door } = homeSize();
-  s.add.rectangle(0, 0, s.worldW, s.worldH, 0x1d1d27).setOrigin(0).setDepth(-1000);
   s.roomObjs = [];
   drawRoom(s);
-  // Viền tường + cửa ra
-  const edge = 0x3a2416;
-  s.add.rectangle(0, 0, TILE, s.worldH, edge).setOrigin(0).setDepth(-930);
-  s.add.rectangle(s.worldW - TILE, 0, TILE, s.worldH, edge).setOrigin(0).setDepth(-930);
-  s.add.rectangle(0, s.worldH - TILE, s.worldW, TILE, edge).setOrigin(0).setDepth(-930);
-  s.add.rectangle(door.x * TILE, door.y * TILE, TILE, TILE, 0x8a5a34).setOrigin(0).setDepth(-925);
-  s.addWall(0, 0, s.worldW, 2 * TILE);
-  s.addWall(0, 0, TILE, s.worldH);
-  s.addWall(s.worldW - TILE, 0, TILE, s.worldH);
-  s.addWall(0, s.worldH - TILE, door.x * TILE, TILE);
-  s.addWall((door.x + 1) * TILE, s.worldH - TILE, s.worldW, TILE);
+  roomFrame(s, w, h, door);
   s.exits.set(key(door.x, door.y), { map: 'farm', spawn: { x: 6, y: 8 } });
   s.baseBlocked = new Set(s.blocked);
   s.furnObjs = [];
@@ -86,6 +76,7 @@ export function renderFurniture(s) {
     img.placed = p;
     s.furnObjs.push(img);
     s.furnImgs.push(img);
+    s.furnObjs.push(...furnLight(s, p.id, img));
     if (f.kind !== 'floor') continue;
     s.furnObjs.push(s.fx.shadow(p.x * TILE + f.fw * 8, (p.y + f.fh) * TILE - 1, Math.min(img.width, f.fw * TILE + 4), -905));
     s.furnObjs.push(s.addWall(p.x * TILE + 1, p.y * TILE + 3, f.fw * TILE - 2, f.fh * TILE - 4, false));
@@ -105,7 +96,7 @@ function furnImage(s, id, x, y, flip) {
   const f = FURN[id];
   const img = s.add.image(0, 0, furnTex(f), f.frame).setFlipX(!!flip);
   if (f.kind === 'wall') {
-    img.setOrigin(0.5, 0.5).setPosition(x * TILE + f.fw * 8, y * TILE + 8).setDepth(-900);
+    img.setOrigin(0.5, 0.5).setPosition(x * TILE + f.fw * 8, wallY(img, y)).setDepth(-900);
   } else {
     img.setOrigin(0.5, 1).setPosition(x * TILE + f.fw * 8, (y + f.fh) * TILE);
     img.setDepth(f.kind === 'rug' ? -935 : (y + f.fh) * TILE - 1);
@@ -177,8 +168,7 @@ function endDeco(s) {
   s.deco = null;
   const cam = s.cameras.main;
   cam.setZoom(3);
-  const vw = s.scale.width / 3;
-  cam.setBounds(s.worldW / 2 - vw / 2, -46, vw, s.worldH + 46 + 30).startFollow(s.player, true, 0.15, 0.15);
+  roomCamera(s);
   // Nếu đồ mới đặt đè lên chỗ nhân vật đứng → đưa ra cửa
   const { tx, ty } = s.playerTile();
   if (s.blocked.has(key(tx, ty))) {
@@ -247,6 +237,7 @@ export function decoMove(s, wx, wy) {
   const t = anchorTile(id, wx, wy);
   const ok = canPlace(id, t.x, t.y, d.held.from).ok;
   const ref = furnImageGeom(id, t.x, t.y);
+  if (f.kind === 'wall') ref.y = wallY(d.ghost, t.y);
   d.ghost.setPosition(ref.x, ref.y).setDepth(9500).setFlipX(d.held.flip);
   d.ghost.setTint(ok ? 0xffffff : 0xff7a6a).setAlpha(ok ? 0.9 : 0.7);
   d.frame.clear().lineStyle(1, ok ? 0x9be27a : 0xff6a5a, 1).fillStyle(ok ? 0x9be27a : 0xff6a5a, 0.18);

@@ -276,8 +276,7 @@ SONGS = {
     'open_road': dict(seed=52, bpm=88, key=C, prog=[(0, 'add9'), (7, '6'), (9, 'm7'), (5, 'maj9')], lead='pluck'),
     # Hầm: trầm, vang
     'deep_hum': dict(seed=61, bpm=60, key=C - 12, prog=[(0, 'm9'), (5, 'm9'), (8, 'maj7'), (7, 'sus2')], scale='min', lead='bell', drums='none', per=2, lpf=3800, wet=0.4, room=2.6),
-    # Đánh nhau: nhanh, có lực nhưng không u ám
-    'scrap_fight': dict(seed=71, bpm=118, key=E - 12, prog=[(0, 'm7'), (8, 'maj7'), (10, '6'), (5, 'add9')], scale='min', lead='pluck', drums='drive', swing=0, comp_pat=[(0, 0.5), (0.75, 0.5), (1.5, 0.5), (2.5, 0.5), (3.25, 0.5)], lead_vel=0.24, sections=['A'] * 8 + ['B'] * 8),
+    # (nhạc đánh nhau scrap_fight nay nằm ở tools/make_music_world.py)
     # Lễ hội: vui
     'festival_lights': dict(seed=81, bpm=100, key=F, prog=[(0, '6'), (2, 'm7'), (4, 'm7'), (7, '7')], lead='bell', comp='pluck', comp_pat=[(0, 0.6), (1, 0.6), (2, 0.6), (3, 0.6)], lead_vel=0.24),
     # Đài radio trong nhà

@@ -44,17 +44,17 @@ export const QUESTS = [
   },
   {
     title: 'Lục đồ ở 6 chỗ', from: 'ba', goal: 6, cur: looted,
-    hint: 'Vào Rừng hoang (đi xuống phía nam nông trại): lục ba lô, lều, xe hỏng. Đứng gần rồi bấm Làm.',
+    hint: 'Vào Rừng hoang (đi xuống phía nam nông trại): lục ba lô, lều, xe hỏng. Đứng gần rồi bấm nút Lục (máy tính: Space).',
     reward: { ammo_pistol: 8, water: 2 }, done: 'Biết lục đồ là biết sống. Cầm ít đạn phòng thân.',
   },
   {
     title: 'Hạ 10 zombie', from: 'ba', goal: 10, cur: () => st().zombies || 0,
-    hint: 'Cầm gậy (hoặc súng) rồi bấm Làm — tự nhắm con gần nhất. Ban đêm zombie nhanh hơn!',
+    hint: 'Bấm nút Đánh (máy tính: cầm vũ khí rồi bấm Space) — tự nhắm con gần nhất. Ban đêm zombie nhanh hơn!',
     reward: { medkit: 1, gunpowder: 2 }, done: 'Ra dáng chiến binh rồi đó!',
   },
   {
     title: 'Xây hàng rào phòng thủ', from: 'tu', panel: 'base', goal: 1, cur: () => base('fence'),
-    hint: 'Đến Bàn chế tạo cạnh nhà, bấm Làm → dòng "Hàng rào phòng thủ" → Xây (40 gỗ + 10 sắt vụn). Không phải món "Rào gỗ trang trí" trong túi đồ! Xây xong, 3 cổng nông trại tự có bao cát chắn: zombie đêm phải phá cổng mới vào được.',
+    hint: 'Đến Bàn chế tạo cạnh nhà, bấm nút to (máy tính: Space) → dòng "Hàng rào phòng thủ" → Xây (40 gỗ + 10 sắt vụn). Không phải món "Rào gỗ trang trí" trong túi đồ! Xây xong, 3 cổng nông trại tự có bao cát chắn: zombie đêm phải phá cổng mới vào được.',
     reward: { scrap: 10, wood: 15 }, done: 'Rào chắc rồi, đêm ngủ yên hơn hẳn.',
   },
   {
@@ -98,8 +98,8 @@ export const QUESTS = [
     reward: { milchip: 1, medkit: 2 }, done: 'Thị trấn đã là của chúng ta! Giờ có thể dọn về dần rồi.',
   },
   {
-    title: 'Máy phát điện cấp 3 — bắt sóng radio', from: 'tu', panel: 'base', goal: 3, cur: () => base('generator'),
-    hint: 'Nâng Máy phát điện lên cấp 3 ở Bàn chế tạo (cần chip quân sự). Radio sẽ bắt được tín hiệu từ khu quân sự...',
+    title: 'Máy phát tự chế cấp 3 — bắt sóng radio', from: 'tu', panel: 'base', goal: 3, cur: () => base('generator'),
+    hint: 'Nâng Máy phát tự chế lên cấp 3 ở Bàn chế tạo (cần chip quân sự). Radio sẽ bắt được tín hiệu từ khu quân sự...',
     reward: { milchip: 1 }, done: 'Rè rè... "...còn ai sống sót... căn cứ quân sự phía đông, theo quốc lộ..." Có người ngoài kia!',
   },
   {

@@ -1,6 +1,7 @@
 // Chuyển sang ngày mới: cây lớn, vật nuôi, thời tiết, mùa, nhiệm vụ
 import { CROPS, ANIMALS, BUILDINGS, ITEMS, NPCS, SEASONS, DAYS_PER_SEASON, DAY_START, MAX_ENERGY, MAX_HP, RIPE_STAGE, FISH, FORAGE } from './config.js';
 import { state } from './state.js';
+import { rollWeather, WEATHER } from './weather.js';
 import { spawnDebris } from './farmLayout.js';
 import { growCrops } from './crops.js';
 import { morningNews } from './festivals.js';
@@ -68,8 +69,8 @@ export function newDay(passedOut) {
   const winter = SEASONS[state.season].id === 'winter';
 
   // 6. Thời tiết
-  const roll = Math.random();
-  state.weather = winter ? (roll < 0.35 ? 'snow' : 'sun') : roll < 0.2 ? 'rain' : 'sun';
+  state.weather = rollWeather(SEASONS[state.season].id);
+  if (WEATHER[state.weather].note) notes.push(WEATHER[state.weather].note);
   if (state.weather === 'rain') for (const t of Object.values(state.tiles)) t.watered = true;
 
   // 7. Bình phun tự tưới 8 ô xung quanh

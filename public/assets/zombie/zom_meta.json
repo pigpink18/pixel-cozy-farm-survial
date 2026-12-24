@@ -4,31 +4,98 @@
   "idle": 6,
   "attack": 7,
   "death": 6,
-  "eye": 27,
-  "height": 36
+  "eye": 28,
+  "height": 37,
+  "eyeX": 6
  },
  "runner": {
   "walk": 6,
   "idle": 6,
-  "attack": 4,
+  "attack": 5,
   "death": 6,
-  "eye": 24,
-  "height": 32
+  "eye": 25,
+  "height": 33,
+  "eyeX": 11
  },
  "brute": {
   "walk": 8,
   "idle": 6,
   "attack": 8,
   "death": 7,
-  "eye": 35,
-  "height": 46
+  "eye": 39,
+  "height": 49,
+  "eyeX": 9
  },
  "soldier": {
   "walk": 8,
   "idle": 6,
   "attack": 7,
   "death": 6,
+  "eye": 29,
+  "height": 38,
+  "eyeX": 6
+ },
+ "wolf": {
+  "walk": 8,
+  "idle": 6,
+  "attack": 8,
+  "death": 6,
+  "eye": 26,
+  "height": 35,
+  "eyeX": 18
+ },
+ "bear": {
+  "walk": 8,
+  "idle": 6,
+  "attack": 8,
+  "death": 6,
+  "eye": 23,
+  "height": 35,
+  "eyeX": 18
+ },
+ "rat": {
+  "walk": 8,
+  "idle": 6,
+  "attack": 8,
+  "death": 6,
+  "eye": 10,
+  "height": 14,
+  "eyeX": 9
+ },
+ "bat": {
+  "walk": 8,
+  "idle": 6,
+  "attack": 8,
+  "death": 6,
+  "eye": 31,
+  "height": 37,
+  "eyeX": 0
+ },
+ "walker2": {
+  "walk": 8,
+  "idle": 6,
+  "attack": 7,
+  "death": 6,
   "eye": 27,
-  "height": 36
+  "height": 36,
+  "eyeX": 6
+ },
+ "walker3": {
+  "walk": 8,
+  "idle": 6,
+  "attack": 7,
+  "death": 6,
+  "eye": 28,
+  "height": 37,
+  "eyeX": 6
+ },
+ "runner2": {
+  "walk": 6,
+  "idle": 6,
+  "attack": 5,
+  "death": 6,
+  "eye": 24,
+  "height": 32,
+  "eyeX": 11
  }
 }

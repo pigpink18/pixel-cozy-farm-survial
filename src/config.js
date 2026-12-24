@@ -25,8 +25,8 @@ export const COLORS = {
 // tree = cột cây theo mùa trong nature.png (hàng 18–20)
 export const SEASONS = [
   { id: 'spring', name: 'Xuân', ground: 0x44702d, tree: 1, decor: 0xffffff, grassTint: 0xffffff },
-  { id: 'summer', name: 'Hạ', ground: 0x44702d, tree: 1, decor: 0xffffff, grassTint: 0xe8f4d8 },
-  { id: 'autumn', name: 'Thu', ground: 0x81944a, tree: 3, decor: 0xffc890, grassTint: 0xffd49a },
+  { id: 'summer', name: 'Hạ', ground: 0x44702d, tree: 1, decor: 0xffffff, grassTint: 0xe8f4d8, groundTint: 0xfff8e0 },
+  { id: 'autumn', name: 'Thu', ground: 0x81944a, tree: 3, decor: 0xffc890, grassTint: 0xffd49a, groundTint: 0xffe2b0 },
   { id: 'winter', name: 'Đông', ground: 0xd5d6db, tree: 2, decor: 0xdfe8f5, grassTint: 0xf2f6ff, snow: true },
 ];
 
@@ -65,9 +65,9 @@ export const ITEMS = {
   juice_melon: { name: 'Nước ép dưa hấu', tex: 'fp_goods', frame: 10, sell: 330, good: true },
   tea_flower: { name: 'Trà hoa', tex: 'fp_goods', frame: 11, sell: 70, good: true },
   storage_chest: { name: 'Rương chứa đồ', tex: 'pc_chest', sell: 0, place: true, homePlace: true },
-  ore_copper: { name: 'Dây đồng phế liệu', tex: 'icons', frame: 'ore_copper', sell: 5 },
-  ore_iron: { name: 'Thép phế liệu', tex: 'icons', frame: 'ore_iron', sell: 10 },
-  ore_gold: { name: 'Bo mạch mạ vàng', tex: 'icons', frame: 'ore_gold', sell: 25 },
+  ore_copper: { name: 'Quặng đồng', tex: 'mine', frame: 'i_copper', sell: 5 },
+  ore_iron: { name: 'Quặng sắt', tex: 'mine', frame: 'i_iron', sell: 10 },
+  ore_gold: { name: 'Quặng vàng', tex: 'mine', frame: 'i_gold', sell: 25 },
   bar_copper: { name: 'Thỏi đồng', tex: 'icons', frame: 'bar_copper', sell: 60 },
   bar_iron: { name: 'Thỏi sắt', tex: 'icons', frame: 'bar_iron', sell: 120 },
   bar_gold: { name: 'Thỏi vàng', tex: 'icons', frame: 'bar_gold', sell: 250 },
@@ -76,8 +76,8 @@ export const ITEMS = {
   gem_yellow: { name: 'Hoàng ngọc', tex: 'icons', frame: 'gem_yellow', sell: 180 },
   gem_red: { name: 'Hồng ngọc', tex: 'icons', frame: 'gem_red', sell: 250 },
   geode: { name: 'Hộp khoá quân dụng', tex: 'icons', frame: 'geode', sell: 30 },
-  geode_ice: { name: 'Hộp khoá kho lạnh', tex: 'icons', frame: 'geode_ice', sell: 60 },
-  geode_fire: { name: 'Hộp khoá lò hơi', tex: 'icons', frame: 'geode_fire', sell: 100 },
+  geode_ice: { name: 'Hộp khoá đóng băng', tex: 'icons', frame: 'geode_ice', sell: 60 },
+  geode_fire: { name: 'Hộp khoá nung đỏ', tex: 'icons', frame: 'geode_fire', sell: 100 },
   // Cá
   fish_ro: { name: 'Cá rô', tex: 'fish_ro', sell: 30, fish: true },
   shrimp: { name: 'Tôm càng', tex: 'food_shrimp', sell: 45, fish: true },
@@ -117,15 +117,15 @@ export const ITEMS = {
   dish_eggplant: { name: 'Cà tím nướng mỡ hành', tex: 'props', frame: 'dish_eggplant', sell: 170, eat: { e: 50, h: 30 } },
   dish_cabbage: { name: 'Bắp cải cuộn thịt', tex: 'props', frame: 'dish_cabbage', sell: 260, eat: { e: 65, h: 35 } },
   // Nội thất (đặt trong nhà)
-  f_plant: { name: 'Chậu cây', tex: 'interior', frame: 26, sell: 0, furn: true },
-  f_candles: { name: 'Nến thơm', tex: 'interior', frame: 25, sell: 0, furn: true },
-  f_rug: { name: 'Thảm đỏ', tex: 'interior', frame: 30, sell: 0, furn: true, flat: true },
-  f_chair: { name: 'Ghế tựa', tex: 'interior', frame: 13, sell: 0, furn: true },
-  f_pic: { name: 'Tranh phong cảnh', tex: 'interior', frame: 31, sell: 0, furn: true },
-  f_painting: { name: 'Tranh bí ngô', tex: 'twfurn', frame: 11, sell: 0, furn: true },
-  f_lamp: { name: 'Đèn ngủ', tex: 'twfurn', frame: 12, sell: 0, furn: true },
-  f_stool: { name: 'Ghế đẩu', tex: 'twfurn', frame: 10, sell: 0, furn: true },
-  f_shelf: { name: 'Tủ gỗ', tex: 'twfurn', frame: 4, sell: 0, furn: true },
+  f_plant: { name: 'Chậu cây', tex: 'furn', frame: 'plant_small', sell: 0, furn: true },
+  f_candles: { name: 'Nến thơm', tex: 'furn', frame: 'candle', sell: 0, furn: true },
+  f_rug: { name: 'Thảm đỏ', tex: 'furn', frame: 'mat', sell: 0, furn: true, flat: true },
+  f_chair: { name: 'Ghế tựa', tex: 'furn', frame: 'chair_side', sell: 0, furn: true },
+  f_pic: { name: 'Tranh phong cảnh', tex: 'furn', frame: 'picture', sell: 0, furn: true },
+  f_painting: { name: 'Tranh bí ngô', tex: 'furn', frame: 'picture_pumpkin', sell: 0, furn: true },
+  f_lamp: { name: 'Đèn dầu', tex: 'furn', frame: 'table_lamp', sell: 0, furn: true },
+  f_stool: { name: 'Ghế đẩu', tex: 'furn', frame: 'stool', sell: 0, furn: true },
+  f_shelf: { name: 'Tủ gỗ', tex: 'furn', frame: 'nightstand', sell: 0, furn: true },
   fence: { name: 'Rào gỗ trang trí', tex: 'fp_fence', frame: 0, sell: 0, place: true },
   sprinkler: { name: 'Bình phun', tex: 'sprinkler', sell: 0, place: true },
   seed_carrot: { name: 'Hạt cà rốt', tex: 'crop_items', frame: 0, seed: 'carrot' },
@@ -241,9 +241,9 @@ export const RECIPES = [
   { id: 'fence', out: 2, cost: { wood: 1 }, desc: 'Rào chắn trang trí, đặt lên cỏ' },
   { id: 'sprinkler', out: 1, cost: { wood: 5, stone: 5 }, desc: 'Tự tưới 8 ô đất xung quanh mỗi sáng' },
   { id: 'storage_chest', out: 1, cost: { wood: 30 }, desc: 'Cất đồ & nông sản — đặt ở nông trại hoặc trong nhà' },
-  { id: 'bar_copper', out: 1, cost: { ore_copper: 5, wood: 2 }, desc: 'Nấu chảy phế liệu — dùng nâng cấp công cụ' },
-  { id: 'bar_iron', out: 1, cost: { ore_iron: 5, wood: 2 }, desc: 'Nấu chảy phế liệu — dùng nâng cấp công cụ' },
-  { id: 'bar_gold', out: 1, cost: { ore_gold: 5, wood: 2 }, desc: 'Nấu chảy phế liệu — dùng nâng cấp công cụ' },
+  { id: 'bar_copper', out: 1, cost: { ore_copper: 5, wood: 2 }, desc: 'Nấu chảy quặng — dùng nâng cấp công cụ' },
+  { id: 'bar_iron', out: 1, cost: { ore_iron: 5, wood: 2 }, desc: 'Nấu chảy quặng — dùng nâng cấp công cụ' },
+  { id: 'bar_gold', out: 1, cost: { ore_gold: 5, wood: 2 }, desc: 'Nấu chảy quặng — dùng nâng cấp công cụ' },
 ];
 
 // ============================================================
@@ -380,7 +380,7 @@ export const NPCS = {
     birthday: { season: 3, day: 12 },
     gifts: { 2: { geode: 3, ore_iron: 5 }, 4: { bar_gold: 2, gem_red: 1 } },
     name: 'Bác George', sheet: 'Miner', role: 'miner', loves: ['gem_red', 'dish_grill'],
-    lines: ['Bãi phế liệu này bác lục mấy năm rồi.', 'Hộp khoá quân dụng phá ra nhiều khi có ngọc đó.', 'Phế liệu có lại mỗi sáng.'],
+    lines: ['Bãi phế liệu này bác lục mấy năm rồi.', 'Hộp khoá quân dụng phá ra nhiều khi có ngọc đó.', 'Mạch quặng lộ ra mỗi sáng.'],
   },
   ba: {
     birthday: { season: 1, day: 11 },
@@ -435,7 +435,7 @@ export const FESTIVALS = [
 // ---------- Kỹ năng ----------
 export const SKILLS = {
   farming: { name: 'Trồng trọt', perk: 'Thêm nông sản khi thu hoạch; cấp 5: cuốc/tưới tốn ít sức hơn' },
-  mining: { name: 'Nhặt phế liệu', perk: 'Thêm phế liệu/đá khi đập; cấp 5: cuốc chim tốn ít sức hơn' },
+  mining: { name: 'Khai thác mỏ', perk: 'Thêm quặng/đá khi đập; cấp 5: cuốc chim tốn ít sức hơn' },
   foraging: { name: 'Hái lượm', perk: 'Thêm gỗ & đồ hái lượm; cấp 5: rìu tốn ít sức hơn' },
   fishing: { name: 'Câu cá', perk: 'Vùng xanh trong mini-game rộng hơn' },
   combat: { name: 'Chiến đấu', perk: 'Kiếm gây thêm sát thương, máu tối đa cao hơn' },

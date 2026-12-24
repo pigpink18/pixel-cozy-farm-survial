@@ -6,6 +6,7 @@ import { state, changed, toast, sfx, addItem, selected, useEnergy, toolLv, xp, b
 import { energyCost, bonusChance } from '../skills.js';
 import Combat from '../combat.js';
 import { container } from './zones.js';
+import { renderRock as renderCave, tidyGrid } from './rock.js';
 
 const key = (x, y) => `${x},${y}`;
 export const MINE_SPAWN = { x: 3, y: 4 };
@@ -13,19 +14,21 @@ export const MINE_SPAWN = { x: 3, y: 4 };
 // Khu trong hầm: lối vào từ rừng = hầm chỉ huy; Tầng sâu (Bãi phế liệu) = kho lạnh → phòng lò hơi → phòng thí nghiệm
 export const THEMES = {
   earth: { name: 'Hầm chỉ huy', floor: 0xe0dcd0, wallTint: 0xd8d4c8, rock: 0xd8d0c4, dark: 0x05070a, darkA: 0.9, playerLight: 64, lamp: 0xeef4ff },
-  ice: { name: 'Kho lạnh', floor: 0xd4e6f6, wallTint: 0xb8d0ea, rock: 0xd8e8f8, dark: 0x02060e, darkA: 0.9, playerLight: 68, lamp: 0xd8ecff },
-  lava: { name: 'Phòng lò hơi', floor: 0xe8bca8, wallTint: 0xc89080, rock: 0xd8a898, dark: 0x0a0200, darkA: 0.9, playerLight: 62, lamp: 0xffb070 },
-  crystal: { name: 'Phòng thí nghiệm', floor: 0xcfe6d0, wallTint: 0xa8c8b0, rock: 0xc8dccc, dark: 0x020a04, darkA: 0.92, playerLight: 66, lamp: 0xc8ffd0 },
+  // Hang tự nhiên (hầm mỏ sâu ở Bãi phế liệu) — vẽ bằng maps/rock.js
+  mine: { name: 'Hầm mỏ cũ', dark: 0x0a0504, darkA: 0.72, playerLight: 98, lamp: 0xffb860 },
+  ice: { name: 'Hang băng', dark: 0x030a18, darkA: 0.7, playerLight: 98, lamp: 0x9fdcff },
+  lava: { name: 'Hang dung nham', dark: 0x0c0302, darkA: 0.7, playerLight: 94, lamp: 0xff8a40 },
+  crystal: { name: 'Hang tinh thể', dark: 0x06030f, darkA: 0.72, playerLight: 96, lamp: 0xc090ff },
 };
-export const themeOf = (zone, floor) => (zone !== 'deep' ? 'earth' : floor <= 10 ? 'ice' : floor <= 20 ? 'lava' : 'crystal');
+export const themeOf = (zone, floor) => (zone !== 'deep' ? 'earth' : floor <= 5 ? 'mine' : floor <= 10 ? 'ice' : floor <= 20 ? 'lava' : 'crystal');
 // Hang sâu khó như hầm mỏ +20 tầng
 export const effFloor = (zone, floor) => (zone === 'deep' ? floor + 20 : floor);
 
 function oreFor(floor, theme) {
   const r = Math.random();
   const gems = ['gem_green', 'gem_purple', 'gem_yellow', 'gem_red'];
-  if (theme === 'ice') {
-    if (r < 0.04) return 'geode_ice';
+  if (theme === 'ice' || theme === 'mine') {
+    if (r < 0.04) return theme === 'ice' ? 'geode_ice' : 'geode';
     if (r < 0.07) return gems[Math.floor(Math.random() * 3)];
     if (r < 0.13) return 'ore_gold';
     if (r < 0.32) return 'ore_iron';
@@ -51,11 +54,13 @@ function oreFor(floor, theme) {
   if (r < 0.22) return 'ore_copper';
   return null;
 }
+const GEM = { gem_green: 'green', gem_purple: 'purple', gem_yellow: 'yellow', gem_red: 'red' };
+const natName = (type) => (type === 'stone' ? 'Tảng đá' : type === 'crystal' ? 'Cụm tinh thể' : type.startsWith('gem') ? 'Đá quý thô' : type.startsWith('geode') ? ITEMS[type].name : `Mạch ${ITEMS[type].name.toLowerCase()}`);
 const rockName = (type) => (type === 'stone' ? 'Đống bê tông vỡ' : type === 'crystal' ? 'Bình hoá chất' : type.startsWith('gem') ? 'Két sắt nhỏ' : `Đống ${ITEMS[type].name.toLowerCase()}`);
 const rockTex = (type) => (type === 'stone' ? 'cave_rubble' : type.startsWith('gem') ? 'ore_gem' : type === 'crystal' ? 'q_crystal' : type.startsWith('geode') ? `q_${type}` : type);
 
 // Sinh mặt bằng hầm: phòng chữ nhật nối nhau bằng hành lang rộng 2 ô (luôn đi tới được hết)
-function genCave(W, H) {
+function genCave(W, H, natural = false) {
   const wall = Array.from({ length: H }, () => Array(W).fill(true));
   const carve = (x0, y0, x1, y1) => {
     for (let y = Math.max(4, y0); y <= Math.min(H - 2, y1); y++) for (let x = Math.max(1, x0); x <= Math.min(W - 2, x1); x++) wall[y][x] = false;
@@ -69,7 +74,14 @@ function genCave(W, H) {
     rooms.push(r);
   }
   const mid = (r) => [Math.floor((r.x0 + r.x1) / 2), Math.floor((r.y0 + r.y1) / 2)];
-  for (const r of rooms) carve(r.x0, r.y0, r.x1, r.y1);
+  if (natural) {
+    // hang tự nhiên: buồng bầu dục méo mó
+    rooms.forEach((r, i) => {
+      if (!i) return carve(r.x0, r.y0, r.x1, r.y1);
+      const [cx, cy, rx, ry] = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, (r.x1 - r.x0 + 1) / 2 + 0.6, (r.y1 - r.y0 + 1) / 2 + 0.6];
+      for (let y = r.y0 - 1; y <= r.y1 + 1; y++) for (let x = r.x0 - 1; x <= r.x1 + 1; x++) if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 0.95 + Math.random() * 0.35) carve(x, y, x, y);
+    });
+  } else for (const r of rooms) carve(r.x0, r.y0, r.x1, r.y1);
   // Nối mỗi phòng với phòng gần nhất đã nối (cây khung) + vài lối vòng
   const linked = [rooms[0]];
   const corridor = (a, b) => {
@@ -94,6 +106,7 @@ function genCave(W, H) {
   }
   for (let i = 0; i < 2; i++) corridor(rooms[1 + Math.floor(Math.random() * (rooms.length - 1))], rooms[1 + Math.floor(Math.random() * (rooms.length - 1))]);
   wall[MINE_SPAWN.y - 1][MINE_SPAWN.x] = true; // vách treo thang lên
+  if (natural) tidyGrid(wall, W, H, MINE_SPAWN.x, MINE_SPAWN.y);
   return wall;
 }
 
@@ -136,21 +149,146 @@ function addGlow(s, x, y, r, tint, flicker) {
   if (flicker) s.tweens.add({ targets: g, alpha: 0.22, duration: 160 + Math.random() * 120, yoyo: true, repeat: -1 });
 }
 
+// Con gì ở hang nào (lặp lại = hay gặp hơn)
+const BEASTS = {
+  mine: ['bat', 'bat', 'rat', 'rat', 'walker', 'wolf'],
+  ice: ['wolf', 'wolf', 'bat', 'rat', 'walker', 'soldier'],
+  lava: ['bat', 'bat', 'wolf', 'runner', 'brute', 'rat', 'bear'],
+  crystal: ['wolf', 'wolf', 'bat', 'bear', 'soldier', 'brute', 'bat'],
+};
+const ROCK_TINT = { mine: 0xe8c8a8, ice: 0xb8d8f8, lava: 0xc89888, crystal: 0xc0b0e8 };
+
+// Đào hồ (dung nham chắn đường, nước/băng thì lội được) sao cho không chỗ nào bị cắt rời
+function digPools(wall, W, H, theme) {
+  const kind = { lava: 'lava', ice: 'ice' }[theme] || 'water';
+  const pools = [], bad = new Set();
+  const open = (x, y) => x > 0 && y > 0 && x < W && y < H && !wall[y][x] && !bad.has(key(x, y));
+  const total = wall.flat().filter((v) => !v).length;
+  for (let i = 0; pools.length < (theme === 'lava' ? 5 : 3) && i < 200; i++) {
+    const cx = 4 + Math.random() * (W - 8), cy = 6 + Math.random() * (H - 9), rx = 1.2 + Math.random() * 1.3, ry = 0.8 + Math.random() * 0.6;
+    if (Math.hypot(cx - MINE_SPAWN.x, cy - MINE_SPAWN.y) < 7 || pools.some((p) => Math.hypot(p.cx / TILE - cx, p.cy / TILE - cy) < 6)) continue;
+    const cells = [];
+    let ok = true;
+    for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++)
+      for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
+        if (((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 > 1.15) continue;
+        if (!open(x, y)) ok = false;
+        cells.push([x, y]);
+      }
+    if (!ok || !cells.length) continue;
+    if (kind === 'lava') {
+      cells.forEach(([x, y]) => bad.add(key(x, y)));
+      const seen = new Set([key(MINE_SPAWN.x, MINE_SPAWN.y)]), q = [[MINE_SPAWN.x, MINE_SPAWN.y]];
+      while (q.length) {
+        const [x, y] = q.pop();
+        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (open(x + a, y + b) && !seen.has(key(x + a, y + b))) seen.add(key(x + a, y + b)), q.push([x + a, y + b]);
+      }
+      if (seen.size < total - bad.size) {
+        cells.forEach(([x, y]) => bad.delete(key(x, y)));
+        continue;
+      }
+    }
+    pools.push({ kind, cx: cx * TILE, cy: cy * TILE, rx: rx * TILE, ry: ry * TILE, cells });
+  }
+  return pools;
+}
+
+// Bày biện hang tự nhiên theo từng chủ đề
+function dressCave(s, { theme, T, floor, faces, floors, isWall, used, nearSpawn, safe, stays, solid, lad, pools }) {
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const im = (px, py, f, d = py) => s.add.image(Math.round(px), Math.round(py), 'mine', f).setOrigin(0.5, 1).setDepth(d);
+  const S0 = MINE_SPAWN, old = theme === 'mine';
+  // Đường ray từ chân thang, xe goòng
+  const ry = S0.y + 2;
+  for (let x = S0.x - 1; x < 34 && !isWall(x, ry) && !used.has(key(x, ry)); x++) s.add.image(x * TILE, ry * TILE, 'mine', 'rail_h').setOrigin(0).setDepth(-955), used.add(key(x, ry));
+  if (!isWall(S0.x + 3, S0.y) && stays([[S0.x + 3, S0.y]])) solid(S0.x + 3, S0.y, im((S0.x + 3) * TILE + 8, (S0.y + 1) * TILE, old ? 'crate_coal' : 'crate'));
+  const cx = S0.x + 1, cy = S0.y + 4;
+  if (!isWall(cx, cy) && !isWall(cx + 1, cy) && stays([[cx, cy], [cx + 1, cy]])) {
+    im(cx * TILE + 16, (cy + 1) * TILE, pick(['cart_ore', 'cart_coal', 'cart']));
+    solid(cx, cy), solid(cx + 1, cy);
+  }
+  // Đèn trên vách: hầm cũ dày đèn, hang sâu thưa dần (bù bằng tinh thể / dung nham phát sáng)
+  const lamps = [];
+  Phaser.Utils.Array.Shuffle(faces);
+  for (const [x, y] of faces) {
+    if ((x === lad.x && y === lad.y) || lamps.length >= (old ? 9 : 4) || lamps.some(([a, b]) => Math.abs(a - x) + Math.abs(b - y) < (old ? 7 : 11))) continue;
+    lamps.push([x, y]);
+    im(x * TILE + 8, y * TILE + 11, 'lantern', -890);
+    addGlow(s, x * TILE + 9, y * TILE + 10, 52, 0xffb050, true);
+  }
+  // Khung chống / tơ nhện / nhũ băng trên vách
+  let k = 0;
+  for (const [x, y] of faces) {
+    if (lamps.some(([a, b]) => Math.abs(a - x) < 3 && b === y) || Math.abs(x - lad.x) < 3) continue;
+    const wide = !isWall(x + 1, y + 1) && isWall(x + 1, y) && !isWall(x - 1, y + 1) && isWall(x - 1, y);
+    if (old && wide && k < 5) k++, im(x * TILE + 8, (y + 1) * TILE + 9, 'frame', -889);
+    else if (theme === 'ice' && wide && k < 9) k++, s.add.image(x * TILE + 8, y * TILE - 9, 'mine', 'icicle').setOrigin(0.5, 0).setDepth(-889);
+    else if (k < 12 && Math.random() < 0.12) k++, s.add.image(x * TILE, y * TILE - 6, 'mine', 'web').setOrigin(0).setDepth(-889).setAlpha(0.7);
+  }
+  // Hồ phát sáng
+  for (const p of pools) {
+    if (p.kind === 'lava') {
+      addGlow(s, p.cx, p.cy, p.rx * 1.5 + 22, 0xff7020, true);
+      const g = s.add.image(p.cx, p.cy, 'fx_glow').setDisplaySize(p.rx * 2, p.ry * 2).setTint(0xffc050).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.15).setDepth(-950);
+      s.tweens.add({ targets: g, alpha: 0.5, duration: 1300 + Math.random() * 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      s.time.addEvent({ delay: 420, loop: true, callback: () => {
+        const e = s.add.rectangle(p.cx + (Math.random() - 0.5) * p.rx * 1.6, p.cy + (Math.random() - 0.5) * p.ry, 1, 1, Math.random() < 0.5 ? 0xffd060 : 0xff8030).setDepth(9320);
+        s.tweens.add({ targets: e, y: e.y - 26 - Math.random() * 20, x: e.x + (Math.random() - 0.5) * 16, alpha: 0, duration: 1500, onComplete: () => e.destroy() });
+      } });
+    } else addGlow(s, p.cx, p.cy, p.rx + 14, p.kind === 'ice' ? 0x90d8ff : 0x58c8b0, false);
+  }
+  // Tinh thể, nấm, đá nhọn, xương
+  Phaser.Utils.Array.Shuffle(floors);
+  const kinds = { mine: ['yellow'], ice: ['blue'], lava: ['red', 'yellow'], crystal: ['purple', 'blue', 'green'] }[theme];
+  const LIGHT = { blue: 0x60c0ff, purple: 0xb070ff, green: 0x60ff9a, red: 0xff5a60, yellow: 0xffd050 };
+  const max = { mine: 1, ice: 7, lava: 3, crystal: 11 }[theme];
+  let cry = 0, tall = 0, shr = 0, bone = 0;
+  for (const [x, y] of floors) {
+    if (nearSpawn(x, y) || used.has(key(x, y))) continue;
+    const side = isWall(x, y - 1) || isWall(x - 1, y) || isWall(x + 1, y);
+    const r = Math.random();
+    if (side && cry < max && r < 0.3 && safe(x, y)) {
+      const c = pick(kinds);
+      cry++;
+      solid(x, y, im(x * TILE + 8, (y + 1) * TILE, Math.random() < 0.55 ? `cry_${c}` : `cry_${c}_s`));
+      addGlow(s, x * TILE + 8, y * TILE + 4, 44, LIGHT[c], false);
+    } else if (side && tall < 6 && r < 0.45 && safe(x, y)) {
+      tall++;
+      solid(x, y, im(x * TILE + 8, (y + 1) * TILE, pick(['rock_tall', 'rock_mid'])).setTint(ROCK_TINT[theme]).setFlipX(r < 0.38));
+    } else if (side && shr < (theme === 'crystal' ? 8 : theme === 'mine' ? 5 : 0) && r < 0.6) {
+      shr++;
+      const c = Math.random() < 0.6 ? 'teal' : 'pink';
+      used.add(key(x, y));
+      im(x * TILE + 8, (y + 1) * TILE - 2, `shroom_${c}`, (y + 1) * TILE - 6);
+      addGlow(s, x * TILE + 8, y * TILE + 8, 26, c === 'teal' ? 0x50ffd0 : 0xff80d0, false);
+    } else if (bone < 7 && r > 0.9) {
+      bone++;
+      s.add.image(x * TILE + 8, y * TILE + 9, 'mine', pick(['bone', 'bone', 'skull', 'ribs'])).setDepth(-940).setFlipX(r > 0.95);
+    }
+  }
+}
+
 export function buildMine(s) {
   const floor = s.mineFloor;
   const zone = (s.mineZone = s.mineZone || 'forest');
   const theme = (s.mineTheme = themeOf(zone, floor));
   const T = THEMES[theme];
+  s.mineObjs = null;
   s.mineEff = effFloor(zone, floor);
   s.add.rectangle(0, 0, s.worldW, s.worldH, 0x0d0a0a).setOrigin(0).setDepth(-1000);
 
   // ---- Hình hang ----
   const W = MINE_W, H = MINE_H;
-  const wall = genCave(W, H);
+  const nat = zone === 'deep';
+  const wall = genCave(W, H, nat);
   const isWall = (x, y) => x < 0 || y < 0 || x >= W || y >= H || wall[y][x];
   const faces = [];
   const floors = [];
-  for (let y = 0; y < H; y++)
+  const pools = nat ? digPools(wall, W, H, theme) : [];
+  if (nat) {
+    renderCave(s, { key: 'cave_bg', W, H, wall: isWall, theme, seed: Math.floor(Math.random() * 1e6), liquids: pools });
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) wall[y][x] ? !isWall(x, y + 1) && faces.push([x, y]) : floors.push([x, y]);
+  } else for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       if (!wall[y][x]) {
         s.add.image(x * TILE, y * TILE, `cave_floor${(x * 7 + y * 13 + floor) % 4}`).setOrigin(0).setDepth(-960).setTint(T.floor);
@@ -184,7 +322,7 @@ export function buildMine(s) {
   s.add.image(lad.x * TILE, lad.y * TILE, 'element', 'ladderUp').setOrigin(0).setDepth(-800);
   s.statics.set(key(lad.x, lad.y), () =>
     zone === 'deep'
-      ? { label: 'Lên Bãi phế liệu', run: () => s.changeMap('quarry', { x: 38, y: 7 }) } // trước cửa hầm sâu (QUARRY.caveFront)
+      ? { label: 'Lên khỏi hầm mỏ', run: () => s.changeMap('quarry', { x: 38, y: 7 }) } // trước cửa hầm sâu (QUARRY.caveFront)
       : { label: 'Lên khỏi hầm quân sự', run: () => s.changeMap('forest', { x: 32, y: 6 }) }
   );
   addGlow(s, lad.x * TILE + 8, lad.y * TILE + 14, 46, 0xffe0a0, false); // ánh sáng lọt từ trên xuống
@@ -194,12 +332,24 @@ export function buildMine(s) {
   const nearSpawn = (x, y, d = 3) => Math.abs(x - MINE_SPAWN.x - 1) <= d && Math.abs(y - MINE_SPAWN.y - 1) <= d;
   // Chỉ đặt vật cản ở chỗ không bịt lối: quanh ô đó các ô trống phải liền một dải
   const RING = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+  // Đặt vật cản vào các ô này thì cả hang còn liền một mạch không? (đá đập được nên coi như đi qua)
+  const stays = (cells) => {
+    const bar = new Set(cells.map(([x, y]) => key(x, y)));
+    const open = (x, y) => !isWall(x, y) && !bar.has(key(x, y)) && (!s.blocked.has(key(x, y)) || s.mineObjs?.has(key(x, y)));
+    if (!open(MINE_SPAWN.x, MINE_SPAWN.y)) return false;
+    const seen = new Set([key(MINE_SPAWN.x, MINE_SPAWN.y)]), q = [[MINE_SPAWN.x, MINE_SPAWN.y]];
+    while (q.length) {
+      const [x, y] = q.pop();
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!seen.has(key(x + a, y + b)) && open(x + a, y + b)) seen.add(key(x + a, y + b)), q.push([x + a, y + b]);
+    }
+    return floors.every(([x, y]) => !open(x, y) || seen.has(key(x, y)));
+  };
   const safe = (x, y) => {
     const open = RING.map(([dx, dy]) => !isWall(x + dx, y + dy) && !used.has(key(x + dx, y + dy)));
     let runs = 0;
     for (let i = 0; i < 8; i++) if (open[i] && !open[(i + 7) % 8]) runs++;
     const side = [1, 3, 5, 7].filter((i) => open[i]).length;
-    return side >= 2 && (runs === 1 || (runs === 0 && open[0]));
+    return side >= 2 && (runs === 1 || (runs === 0 && open[0])) && stays([[x, y]]);
   };
   const solid = (x, y, img) => {
     used.add(key(x, y));
@@ -207,6 +357,9 @@ export function buildMine(s) {
     s.addWall(x * TILE + 2, y * TILE + 5, 12, 10, false);
     return img;
   };
+  for (const p of pools) for (const [x, y] of p.cells) p.kind === 'lava' ? (used.add(key(x, y)), s.addWall(x * TILE, y * TILE, TILE, TILE)) : used.add(key(x, y));
+  if (nat) dressCave(s, { theme, T, floor, faces, floors, isWall, used, nearSpawn, safe, stays, solid, lad, pools });
+  else {
   // Đuốc trên vách (cách nhau ≥ 5 ô)
   const torches = [];
   Phaser.Utils.Array.Shuffle(faces);
@@ -228,10 +381,10 @@ export function buildMine(s) {
   // Lối vào: đường ray, xe goòng, thùng gỗ
   const ry = MINE_SPAWN.y + 2;
   for (let x = MINE_SPAWN.x - 1; x <= MINE_SPAWN.x + 3; x++) s.add.image(x * TILE + 8, ry * TILE + 8, 'q_rail').setRotation(Math.PI / 2).setDepth(-955).setTint(T.floor);
-  if (!isWall(MINE_SPAWN.x + 3, MINE_SPAWN.y)) solid(MINE_SPAWN.x + 3, MINE_SPAWN.y, s.add.image((MINE_SPAWN.x + 3) * TILE + 8, (MINE_SPAWN.y + 1) * TILE, 'cave_crate').setOrigin(0.5, 1).setDepth((MINE_SPAWN.y + 1) * TILE - 1));
+  if (!isWall(MINE_SPAWN.x + 3, MINE_SPAWN.y) && stays([[MINE_SPAWN.x + 3, MINE_SPAWN.y]])) solid(MINE_SPAWN.x + 3, MINE_SPAWN.y, s.add.image((MINE_SPAWN.x + 3) * TILE + 8, (MINE_SPAWN.y + 1) * TILE, 'cave_crate').setOrigin(0.5, 1).setDepth((MINE_SPAWN.y + 1) * TILE - 1));
   if (floor % 5 === 0 || floor === 1) {
     const cx = MINE_SPAWN.x + 2, cy = MINE_SPAWN.y + 3;
-    if (!isWall(cx, cy) && !isWall(cx + 1, cy)) {
+    if (!isWall(cx, cy) && !isWall(cx + 1, cy) && stays([[cx, cy], [cx + 1, cy]])) {
       s.add.image(cx * TILE + 16, (cy + 1) * TILE, 'q_cart').setOrigin(0.5, 1).setDepth((cy + 1) * TILE - 1);
       solid(cx, cy), solid(cx + 1, cy);
     }
@@ -265,6 +418,8 @@ export function buildMine(s) {
     }
   }
 
+  }
+
   // ---- Đá & quặng: dày ở sát vách, thưa ở giữa hang ----
   s.mineObjs = new Map();
   s.mineSprites = new Map();
@@ -275,7 +430,7 @@ export function buildMine(s) {
   const rest = [];
   for (const [x, y] of free) {
     const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => isWall(x + dx, y + dy)).length;
-    if (Math.random() < (walls ? 0.5 : 0.24)) rocks.push([x, y]);
+    if (Math.random() < (nat ? (walls ? 0.42 : 0.13) : walls ? 0.5 : 0.24)) rocks.push([x, y]);
     else rest.push([x, y]);
   }
   for (const [x, y] of rocks) {
@@ -294,7 +449,7 @@ export function buildMine(s) {
     if (!isWall(x, y - 1) || nearSpawn(x, y, 3) || used.has(key(x, y)) || s.blocked.has(key(x, y)) || !safe(x, y)) continue;
     const type = boxes % 2 ? 'milcrate' : 'locker';
     const w = type === 'milcrate' ? 2 : 1;
-    if (w === 2 && (isWall(x + 1, y) || used.has(key(x + 1, y)) || s.blocked.has(key(x + 1, y)) || !isWall(x + 1, y - 1))) continue;
+    if (w === 2 && (isWall(x + 1, y) || used.has(key(x + 1, y)) || s.blocked.has(key(x + 1, y)) || !isWall(x + 1, y - 1) || !stays([[x, y], [x + 1, y]]))) continue;
     for (let dx = 0; dx < w; dx++) used.add(key(x + dx, y));
     container(s, type, x, y, { w, key: `mine:${zone}${floor}:${boxes}` });
     // Dọn đống đổ nát chắn ngay trước hòm
@@ -315,12 +470,17 @@ export function buildMine(s) {
   if (eff >= 4) pool.push('soldier', 'soldier');
   if (eff >= 10) pool.push('brute', 'soldier');
   if (eff >= 20) pool.push('soldier', 'brute', 'runner');
-  const n = Math.min(3 + Math.floor(eff / 3), 11);
-  let placed = 0;
+  if (nat) pool.splice(0, 99, ...BEASTS[theme]);
+  else pool.push('rat', 'bat', ...(eff >= 6 ? ['wolf'] : []));
+  const n = nat ? Math.min(6 + Math.floor(floor / 3), 13) : Math.min(3 + Math.floor(eff / 3), 11);
+  const boss = nat && floor % 5 === 0; // mỗi 5 tầng: gấu canh hang
+  let placed = 0, bears = 0;
   for (const [x, y] of rest) {
     if (placed >= n) break;
-    if (Math.abs(x - MINE_SPAWN.x) + Math.abs(y - MINE_SPAWN.y) < 8 || used.has(key(x, y))) continue;
-    s.combat.spawnZombie(pool[Math.floor(Math.random() * pool.length)], x, y);
+    if (Math.abs(x - MINE_SPAWN.x) + Math.abs(y - MINE_SPAWN.y) < (nat ? 13 : 8) || used.has(key(x, y))) continue;
+    let type = boss && !placed ? 'bear' : pool[Math.floor(Math.random() * pool.length)];
+    if (type === 'bear' && ++bears > (theme === 'crystal' ? 2 : 1)) type = 'wolf';
+    s.combat.spawnZombie(type, x, y);
     placed++;
   }
 
@@ -330,7 +490,7 @@ export function buildMine(s) {
     state.hasSword = true;
     state.sel = 'tool:sword';
     toast('Bạn nhặt được một thanh kiếm quân dụng ở lối vào hầm! (đã thêm vào thanh công cụ)');
-  } else toast(zone === 'deep' ? `Tầng hầm sâu — tầng ${floor} · ${T.name}` : `Hầm quân sự — tầng ${floor}`);
+  } else toast(zone === 'deep' ? `Hầm mỏ sâu — tầng ${floor} · ${T.name}${floor % 5 === 0 ? ' · có tiếng gấu gầm gần đây!' : ''}` : `Hầm quân sự — tầng ${floor}`);
   changed();
 }
 
@@ -345,8 +505,14 @@ function renderRock(s, x, y) {
     s.objWalls.delete(k);
     return;
   }
-  const img = s.add.image(x * TILE + 8, (y + 1) * TILE, rockTex(o.type)).setOrigin(0.5, 1).setDepth((y + 1) * TILE - 1);
-
+  const nat = s.mineZone === 'deep', t = o.type, v = (x * 3 + y * 5) % 2;
+  let img;
+  if (nat && !t.startsWith('geode')) {
+    const f = t === 'stone' ? `rock${(x * 7 + y * 3) % 3}` : GEM[t] ? `gem_${GEM[t]}` : t === 'crystal' ? `cry_${v ? 'purple' : 'blue'}_s` : `${t}${v}`;
+    img = s.add.image(x * TILE + 8, (y + 1) * TILE, 'mine', f);
+    if (t === 'stone') img.setTint(ROCK_TINT[s.mineTheme]);
+  } else img = s.add.image(x * TILE + 8, (y + 1) * TILE, rockTex(t));
+  img.setOrigin(0.5, 1).setDepth((y + 1) * TILE - 1);
   if (Math.random() < 0.5) img.setFlipX(true);
   s.mineSprites.set(k, img);
   s.blocked.add(k);
@@ -358,13 +524,13 @@ export function mineAction(s, tx, ty, sel) {
   const k = key(tx, ty);
   const o = s.mineObjs.get(k);
   if (!o) return sel.id === 'sword' ? { label: 'Vung kiếm', run: () => s.combat.swing() } : null;
-  const name = rockName(o.type);
+  const name = (s.mineZone === 'deep' ? natName : rockName)(o.type);
   if (sel.id !== 'pickaxe') return { act: false, label: `${name} — cần Cuốc chim` };
   return {
     label: `Đập ${name}`,
     run: () => {
       if (!useEnergy(energyCost('pickaxe'))) return;
-      s.playAction('axe');
+      s.playAction('pickaxe');
       sfx('pick');
       o.hp -= toolLv('pickaxe');
       const spr = s.mineSprites.get(k);

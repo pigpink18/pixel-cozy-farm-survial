@@ -1,0 +1,229 @@
+NHÂN VẬT CHÍNH – NGUỒN HÌNH VÀ GIẤY PHÉP / CREDITS
+
+1) Chân dung / portraits (por_0..3.jpg, por_s.png) — cropped, resized, colours slightly muted, small version pixelated
+- por_0 (Phi công), por_2 (Thợ máy): Gaspard — "Four post-apocalyptic portraits"
+  https://opengameart.org/content/four-post-apocalyptic-portraits — CC-BY-SA 3.0
+- por_3 (Người chữa thương): Gaspard — "Post-apocalyptic woman 1"
+  https://opengameart.org/content/post-apocalyptic-woman-1 — CC-BY-SA 3.0
+- por_1 (Chiến binh): Justin Nichol — OpenGameArt.org — CC-BY-SA 3.0 / GPL
+Bản đã sửa được chia sẻ lại theo CC-BY-SA 3.0 / modified versions are shared under CC-BY-SA 3.0:
+https://creativecommons.org/licenses/by-sa/3.0/
+
+2) Hình đi lại / sprites (surv_0..3.png, surv_prev.png) — composed from the Universal LPC Spritesheet Character Generator
+https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator
+Changes: recoloured, layers combined, goggles added, upscaled 4/3. Result shared under CC-BY-SA 3.0.
+
+Files: beards/beard/5oclock_shadow/hurt.png, beards/beard/5oclock_shadow/run.png, beards/beard/5oclock_shadow/slash.png, beards/beard/5oclock_shadow/spellcast.png, beards/beard/5oclock_shadow/thrust.png, beards/beard/5oclock_shadow/walk.png
+Authors: JaidynReiman,Thane Brimhall (pennomi),laetissima
+Licences: CC-BY-SA 3.0,GPL 3.0
+Sources: https://opengameart.org/content/lpc-base-character-expressions
+
+Files: body/bodies/female/hurt.png, body/bodies/female/run.png, body/bodies/female/slash.png, body/bodies/female/spellcast.png, body/bodies/female/thrust.png, body/bodies/female/walk.png
+Authors: Benjamin K. Smith (BenCreating),bluecarrot16,TheraHedwig,Evert,MuffinElZangano,Durrani,Pierre Vigier (pvigier),ElizaWy,Matthew Krohn (makrohn),Johannes Sjölund (wulax),Stephen Challener (Redshrike)
+Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+Sources: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles,https://opengameart.org/content/lpc-medieval-fantasy-character-sprites,https://opengameart.org/content/lpc-ladies,https://opengameart.org/content/lpc-7-womens-shirts,https://opengameart.org/content/lpc-jump-expanded,https://opengameart.org/content/lpc-be-seated,https://opengameart.org/content/lpc-revised-character-basics,https://gitlab.com/vagabondgame/lpc-characters,https://opengameart.org/content/lpc-male-jumping-animation-by-durrani,https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle
+
+Files: body/bodies/male/hurt.png, body/bodies/male/run.png, body/bodies/male/slash.png, body/bodies/male/spellcast.png, body/bodies/male/thrust.png, body/bodies/male/walk.png
+Authors: bluecarrot16,JaidynReiman,Benjamin K. Smith (BenCreating),Evert,Eliza Wyatt (ElizaWy),TheraHedwig,MuffinElZangano,Durrani,Johannes Sjölund (wulax),Stephen Challener (Redshrike)
+Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+Sources: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles,https://opengameart.org/content/lpc-medieval-fantasy-character-sprites,https://opengameart.org/content/lpc-male-jumping-animation-by-durrani,https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle,https://opengameart.org/content/lpc-revised-character-basics,https://opengameart.org/content/lpc-be-seated,https://opengameart.org/content/lpc-runcycle-for-male-muscular-and-pregnant-character-bases-with-modular-heads,https://opengameart.org/content/lpc-jump-expanded,https://opengameart.org/content/lpc-character-bases
+
+Files: feet/boots/fold/male/hurt.png, feet/boots/fold/male/run.png, feet/boots/fold/male/slash.png, feet/boots/fold/male/spellcast.png, feet/boots/fold/male/thrust.png, feet/boots/fold/male/walk.png, feet/boots/fold/thin/hurt.png, feet/boots/fold/thin/run.png, feet/boots/fold/thin/slash.png, feet/boots/fold/thin/spellcast.png, feet/boots/fold/thin/thrust.png, feet/boots/fold/thin/walk.png
+Authors: JaidynReiman
+Licences: OGA-BY 3.0+,CC-BY 3.0+,GPL 3.0
+Sources: https://opengameart.org/content/lpc-kimono-relm,https://opengameart.org/content/lpc-expanded-socks-shoes
+
+Files: hair/bangs_bun/adult/hurt.png, hair/bangs_bun/adult/run.png, hair/bangs_bun/adult/slash.png, hair/bangs_bun/adult/spellcast.png, hair/bangs_bun/adult/thrust.png, hair/bangs_bun/adult/walk.png
+Authors: ElizaWy,bluecarrot16
+Licences: CC0
+Sources: https://opengameart.org/content/lpc-hair,https://github.com/ElizaWy/LPC/blob/main/Characters/Hair,https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+
+Files: hair/buzzcut/adult/hurt.png, hair/buzzcut/adult/run.png, hair/buzzcut/adult/slash.png, hair/buzzcut/adult/spellcast.png, hair/buzzcut/adult/thrust.png, hair/buzzcut/adult/walk.png
+Authors: ElizaWy
+Licences: OGA-BY 3.0
+Sources: https://opengameart.org/content/lpc-hair
+
+Files: hair/high_ponytail/adult/bg/hurt.png, hair/high_ponytail/adult/bg/run.png, hair/high_ponytail/adult/bg/slash.png, hair/high_ponytail/adult/bg/spellcast.png, hair/high_ponytail/adult/bg/thrust.png, hair/high_ponytail/adult/bg/walk.png, hair/high_ponytail/adult/fg/hurt.png, hair/high_ponytail/adult/fg/run.png, hair/high_ponytail/adult/fg/slash.png, hair/high_ponytail/adult/fg/spellcast.png, hair/high_ponytail/adult/fg/thrust.png, hair/high_ponytail/adult/fg/walk.png
+Authors: JaidynReiman,ElizaWy,bluecarrot16
+Licences: OGA-BY 3.0
+Sources: https://opengameart.org/content/lpc-hair,https://opengameart.org/content/lpc-expanded-hair
+
+Files: hat/headband/thick/adult/hurt.png, hat/headband/thick/adult/run.png, hat/headband/thick/adult/slash.png, hat/headband/thick/adult/spellcast.png, hat/headband/thick/adult/thrust.png, hat/headband/thick/adult/walk.png
+Authors: JaidynReiman
+Licences: OGA-BY 3.0+,CC-BY 3.0+,GPL 3.0
+Sources: https://opengameart.org/content/lpc-relm-hair-xlong-ponytail,https://opengameart.org/content/lpc-expanded-hats-facial-helmets
+
+Files: head/heads/human/female/hurt.png, head/heads/human/female/run.png, head/heads/human/female/slash.png, head/heads/human/female/spellcast.png, head/heads/human/female/thrust.png, head/heads/human/female/walk.png
+Authors: bluecarrot16,Benjamin K. Smith (BenCreating),Stephen Challener (Redshrike)
+Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+Sources: https://opengameart.org/content/,https://opengameart.org/content/lpc-character-bases
+
+Files: head/heads/human/male/hurt.png, head/heads/human/male/run.png, head/heads/human/male/slash.png, head/heads/human/male/spellcast.png, head/heads/human/male/thrust.png, head/heads/human/male/walk.png
+Authors: bluecarrot16,Benjamin K. Smith (BenCreating),Stephen Challener (Redshrike)
+Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+Sources: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles,https://opengameart.org/content/lpc-character-bases
+
+Files: legs/pants2/male/hurt.png, legs/pants2/male/run.png, legs/pants2/male/slash.png, legs/pants2/male/spellcast.png, legs/pants2/male/thrust.png, legs/pants2/male/walk.png
+Authors: JaidynReiman,ElizaWy,Bluecarrot16,Johannes Sjölund (wulax),Stephen Challener (Redshrike)
+Licences: OGA-BY 3.0,GPL 3.0
+Sources: https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing,https://opengameart.org/content/lpc-expanded-sit-run-jump-more,https://opengameart.org/content/lpc-expanded-pants
+
+Files: legs/pants2/thin/hurt.png, legs/pants2/thin/run.png, legs/pants2/thin/slash.png, legs/pants2/thin/spellcast.png, legs/pants2/thin/thrust.png, legs/pants2/thin/walk.png
+Authors: ElizaWy,JaidynReiman,Johannes Sjölund (wulax),Stephen Challener (Redshrike)
+Licences: OGA-BY 3.0
+Sources: https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing,https://opengameart.org/content/lpc-expanded-sit-run-jump-more,https://opengameart.org/content/lpc-expanded-pants
+
+Files: neck/scarf/hurt.png, neck/scarf/run.png, neck/scarf/slash.png, neck/scarf/spellcast.png, neck/scarf/thrust.png, neck/scarf/walk.png
+Authors: Nila122,JaidynReiman,Johannes Sjölund (wulax),Stephen Challener (Redshrike)
+Licences: OGA-SA 3.0,CC-BY-SA 3.0,GPL 2.0,GPL 3.0
+Sources: https://opengameart.org/content/more-lpc-clothes-and-hair
+
+Files: tools/axe/bg.png, tools/axe/fg.png, tools/pickaxe/bg.png, tools/pickaxe/fg.png
+Authors: bluecarrot16,JaidynReiman,Pierre Vigier (pvigier),Tuomo Untinen (reemax)
+Licences: OGA-BY-3.0,CC-BY 4.0,CC-BY-SA 3.0+,GPL 2.0+
+Sources: https://opengameart.org/content/lpc-hand-tools
+
+Files: tools/hoe/bg/thrust.png, tools/hoe/fg/thrust.png
+Authors: bluecarrot16,JaidynReiman,Pierre Vigier (pvigier),Johannes Sjölund (wulax),Inboxninja
+Licences: CC-BY-SA 3.0
+Sources: https://opengameart.org/content/lpc-hand-tools
+
+Files: tools/watering_can/bg/thrust.png, tools/watering_can/fg/thrust.png
+Authors: bluecarrot16
+Licences: OGA-BY 3.0+,CC-BY 4.0+,GPL 2.0+
+Sources: https://opengameart.org/content/lpc-hand-tools
+
+Files: torso/aprons/suspenders/male/hurt.png, torso/aprons/suspenders/male/run.png, torso/aprons/suspenders/male/slash.png, torso/aprons/suspenders/male/spellcast.png, torso/aprons/suspenders/male/thrust.png, torso/aprons/suspenders/male/walk.png
+Authors: ElizaWy,JaidynReiman
+Licences: OGA-BY 3.0
+Sources: https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing,https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+
+Files: torso/armour/leather/female/hurt.png, torso/armour/leather/female/run.png, torso/armour/leather/female/slash.png, torso/armour/leather/female/spellcast.png, torso/armour/leather/female/thrust.png, torso/armour/leather/female/walk.png
+Authors: Michael Whitlock (bigbeargames),Matthew Krohn (makrohn),Johannes Sjölund (wulax),bluecarrot16,JaidynReiman
+Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+Sources: https://opengameart.org/content/lpc-medieval-fantasy-character-sprites,https://opengameart.org/content/lpc-combat-armor-for-women,https://opengameart.org/content/lpc-clothing-updates,https://opengameart.org/content/lpc-expanded-armor
+
+Files: torso/clothes/longsleeve/longsleeve2/female/hurt.png, torso/clothes/longsleeve/longsleeve2/female/run.png, torso/clothes/longsleeve/longsleeve2/female/slash.png, torso/clothes/longsleeve/longsleeve2/female/spellcast.png, torso/clothes/longsleeve/longsleeve2/female/thrust.png, torso/clothes/longsleeve/longsleeve2/female/walk.png, torso/clothes/longsleeve/longsleeve2/male/hurt.png, torso/clothes/longsleeve/longsleeve2/male/run.png, torso/clothes/longsleeve/longsleeve2/male/slash.png, torso/clothes/longsleeve/longsleeve2/male/spellcast.png, torso/clothes/longsleeve/longsleeve2/male/thrust.png, torso/clothes/longsleeve/longsleeve2/male/walk.png
+Authors: ElizaWy,JaidynReiman,Stephen Challener (Redshrike),Johannes Sjölund (wulax)
+Licences: OGA-BY 3.0
+Sources: https://opengameart.org/content/lpc-revised-character-basics,https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing,https://opengameart.org/content/lpc-expanded-sit-run-jump-more,https://opengameart.org/content/lpc-expanded-simple-shirts
+
+Files: torso/clothes/longsleeve/longsleeve2_buttoned/male/hurt.png, torso/clothes/longsleeve/longsleeve2_buttoned/male/run.png, torso/clothes/longsleeve/longsleeve2_buttoned/male/slash.png, torso/clothes/longsleeve/longsleeve2_buttoned/male/spellcast.png, torso/clothes/longsleeve/longsleeve2_buttoned/male/thrust.png, torso/clothes/longsleeve/longsleeve2_buttoned/male/walk.png, torso/clothes/longsleeve/longsleeve2_cardigan/male/hurt.png, torso/clothes/longsleeve/longsleeve2_cardigan/male/run.png, torso/clothes/longsleeve/longsleeve2_cardigan/male/slash.png, torso/clothes/longsleeve/longsleeve2_cardigan/male/spellcast.png, torso/clothes/longsleeve/longsleeve2_cardigan/male/thrust.png, torso/clothes/longsleeve/longsleeve2_cardigan/male/walk.png
+Authors: ElizaWy,JaidynReiman,Stephen Challener (Redshrike),Johannes Sjölund (wulax)
+Licences: OGA-BY 3.0
+Sources: http://opengameart.org/content/lpc-revised-character-basics,https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing,https://opengameart.org/content/lpc-expanded-sit-run-jump-more,https://opengameart.org/content/lpc-expanded-simple-shirts
+
+Files: weapon/blunt/club/background/club.png, weapon/blunt/club/club.png
+Authors: bluecarrot16
+Licences: OGA-BY 3.0+,GPL 3.0,CC-BY 4.0
+Sources: https://opengameart.org/content/lpc-more-weapons
+
+Files: weapon/sword/arming/attack_slash/bg/steel.png, weapon/sword/arming/attack_slash/fg/steel.png
+Authors: ElizaWy; walk and down by JaidynReiman
+Licences: OGA-BY 3.0
+Sources: https://github.com/ElizaWy/LPC/tree/main/Characters/Props/Sword%2001%20-%20Arming%20Sword,https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+
+Files: eyes/human/adult/default/*/brown.png
+Authors: Liberated Pixel Cup contributors (no separate entry in the generator's CREDITS.csv at the time of use)
+Source: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator
+
+3) Biểu tượng món đồ / item icons (assets/icons/items24.png): partly from "496 pixel art icons for medieval/fantasy RPG" by Henrique Lazarini (7Soul1), CC0; the rest drawn for this game.
+
+4) Dân làng / villagers (assets/fp/npc_*.png, npc_*_face.png) — portraits cropped, background replaced where flat, pixelated
+- npc_nam_face (Farmer), npc_sau_face (Hatman), npc_tu_face (Buttonman): Gaspard — "6 post-apocalyptical snow portraits" — CC-BY-SA 3.0
+  https://opengameart.org/content/6-post-apocalyptical-snow-portraits
+- npc_ba_face: Justin Nichol — "FLARE portrait pack number one" — CC-BY-SA 3.0 / GPL — https://opengameart.org/content/flare-portrait-pack-number-one
+- npc_mai_face: Justin Nichol — "FLARE portrait pack, female edition" — CC-BY 3.0 / GPL 3.0 — https://opengameart.org/content/flare-portrait-pack-female-edition
+- npc_lan_face, npc_hoa_face, npc_ti_face, npc_bin_face: Diego Velázquez (public domain), sheet "30 painted portraits" — CC0 — https://opengameart.org/content/30-painted-portraits
+Sprites: same LPC generator and changes as section 2 (without a separate licence entry: eyes/human/child/walk/brown.png — LPC contributors). Additional layers:
+
+Files: beards/beard/trimmed/walk.png
+Authors: ElizaWy
+Licences: OGA-BY 3.0
+Sources: https://github.com/ElizaWy/LPC/tree/main/Characters/Hair,https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+
+Files: beards/beard/winter/male/walk.png
+Authors: bluecarrot16
+Licences: CC0
+Sources: https://opengameart.org/content/lpc-santa
+
+Files: body/bodies/child/walk.png
+Authors: bluecarrot16,Benjamin K. Smith (BenCreating),ElizaWy,MuffinElZangano,Durrani,Nila122,kheftel,Stephen Challener (Redshrike)
+Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+Sources: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles,https://opengameart.org/content/lpc-child-standing-template,https://opengameart.org/content/lpc-children-walk-animation,https://opengameart.org/content/lpc-male-jumping-animation-by-durrani,https://opengameart.org/content/lpc-male-jumping-animation-by-durrani,https://opengameart.org/content/lpc-jump-expanded,https://opengameart.org/content/lpc-jump-expanded
+
+Files: hair/braid/adult/bg/walk.png, hair/braid/adult/fg/walk.png
+Authors: Nila122,ElizaWy
+Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0,GPL 2.0
+Sources: https://opengameart.org/content/3-hairs-for-lpc,https://opengameart.org/content/lpc-hair
+
+Files: hair/dreadlocks_short/adult/walk.png
+Authors: ElizaWy,bluecarrot16
+Licences: CC0
+Sources: https://opengameart.org/content/lpc-hair,https://github.com/ElizaWy/LPC/blob/main/Characters/Hair,https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+
+Files: hair/parted_side_bangs/child/walk.png
+Authors: JaidynReiman
+Licences: OGA-BY 3.0+,CC-BY 3.0+,CC-BY-SA 3.0,GPL 3.0
+Sources: https://opengameart.org/content/lpc-1-hairstyle-2-hair-extensions-3-previously-unofficially-released-hairstyles,https://github.com/jrconway3/Universal-LPC-spritesheet/commit/46ddcf05a0e43e7aa6ffd47d350eef0eb529ac24
+
+Files: hair/plain/adult/walk.png
+Authors: JaidynReiman,Manuel Riecke (MrBeast),Joe White
+Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+Sources: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles,https://opengameart.org/content/ponytail-and-plain-hairstyles,https://opengameart.org/content/lpc-expanded-hair
+
+Files: hair/relm_short/child/walk.png
+Authors: JaidynReiman
+Licences: OGA-BY 3.0+,CC-BY 3.0+,GPL 3.0
+Sources: https://opengameart.org/content/lpc-relm-hair-xlong-ponytail
+
+Files: hat/cloth/hijab/thin/walk.png
+Authors: thecilekli
+Licences: CC0
+Sources: https://opengameart.org/content/lpc-hijab,https://opengameart.org/content/lpc-expanded-hats-facial-helmets
+
+Files: hat/cloth/hood/adult/walk.png
+Authors: Johannes Sjölund (wulax),JaidynReiman
+Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+Sources: https://opengameart.org/content/lpc-medieval-fantasy-character-sprites,https://opengameart.org/content/lpc-expanded-hats-facial-helmets
+
+Files: head/heads/human/child/walk.png
+Authors: Stephen Challener (Redshrike),kheftel,bluecarrot16
+Licences: OGA-BY 3.0,CC-BY 3.0,GPL 3.0
+Sources: https://opengameart.org/content/,https://opengameart.org/content/lpc-child-standing-template,https://opengameart.org/content/lpc-character-bases
+
+Files: head/heads/human/female_elderly/walk.png, head/heads/human/male_elderly/walk.png
+Authors: Benjamin K. Smith (BenCreating),Eliza Wyatt (ElizaWy),Stephen Challener (Redshrike)
+Licences: OGA-BY 3.0,CC-BY 3.0
+Sources: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles,https://opengameart.org/content/lpc-revised-elders,https://opengameart.org/content/lpc-character-bases
+
+Files: head/heads/human/male_plump/walk.png
+Authors: Stephen Challener (Redshrike),??
+Licences: CC-BY-SA 3.0,GPL 3.0
+Sources: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles,https://opengameart.org/content/lpc-folk
+
+Files: legs/pants/child/walk/white.png, torso/clothes/shirt/child/walk/white.png
+Authors: Nila122
+Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+Sources: https://opengameart.org/content/lpc-clothes-for-children
+
+Files: legs/skirts/plain/thin/walk.png
+Authors: bluecarrot16,Pierre Vigier (pvigier),Johannes Sjölund (wulax),Ahmad3366,JaidynReiman
+Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+Sources: https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+
+Files: torso/aprons/overalls/female/walk.png
+Authors: ElizaWy,bluecarrot16,JaidynReiman
+Licences: OGA-BY 3.0,GPL 3.0
+Sources: https://opengameart.org/content/lpc-revised-character-basics,http://opengameart.org/content/lpc-clothing-updates
+
+Files: torso/armour/leather/male/walk.png
+Authors: Johannes Sjölund (wulax),bluecarrot16,JaidynReiman
+Licences: OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+Sources: https://opengameart.org/content/lpc-medieval-fantasy-character-sprites,https://opengameart.org/content/lpc-clothing-updates,https://opengameart.org/content/lpc-expanded-armor
+
+Files: torso/clothes/sleeveless/sleeveless2_cardigan/female/walk.png, torso/clothes/sleeveless/sleeveless2_cardigan/male/walk.png
+Authors: ElizaWy,JaidynReiman,Stephen Challener (Redshrike),Johannes Sjölund (wulax)
+Licences: OGA-BY 3.0
+Sources: http://opengameart.org/content/lpc-revised-character-basics,https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing,https://opengameart.org/content/lpc-expanded-sit-run-jump-more,https://opengameart.org/content/lpc-expanded-simple-shirts
+

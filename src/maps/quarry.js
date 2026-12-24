@@ -1,39 +1,61 @@
 // ============================================================
-//  Bãi phế liệu (phía đông trại): bê tông vỡ & đống phế liệu (đồng, thép, bo mạch) mọc lại mỗi ngày,
-//  đống sắt vụn lớn, hộp khoá quân dụng, bàn phá khoá, xe thu mua phế liệu, cửa xuống tầng hầm sâu
+//  Bãi phế liệu (phía đông trại) — mỏ lộ thiên cũ trong hẻm núi: vách đá, đường ray, tháp tời, hồ nước mỏ,
+//  mạch quặng (đồng, sắt, vàng) lộ ra mỗi ngày, bãi xác xe, hang sói, cửa xuống hầm mỏ sâu
 // ============================================================
 import { TILE, ITEMS } from '../config.js';
 import { state, bus, changed, toast, sfx, addItem, count, xp, toolLv, bagHasRoom, useEnergy } from '../state.js';
 import { energyCost, bonusChance } from '../skills.js';
 import { unlocked, needLevel, earnCoins } from '../hayday.js';
 import { mineEntryChoices, MINE_SPAWN } from './mine.js';
+import { renderRock, tidyGrid, gridWalls, noise, rand } from './rock.js';
+import Combat from '../combat.js';
+import { nightFactor } from '../fx.js';
 
 const key = (x, y) => `${x},${y}`;
 
 export const QUARRY = {
-  w: 64, // v2: mở rộng sang đông & xuống nam
+  w: 64,
   h: 40,
   fromVillage: { x: 2, y: 14 },
   exit: [{ x: 0, y: 14 }, { x: 0, y: 15 }],
-  toVillage: { x: 49, y: 13 },
-  cave: { x: 37, y: 5 }, // ô dưới-trái ảnh hang
+  toVillage: { x: 60, y: 14 },
+  cave: { x: 36, y: 5 }, // 3 ô trước cửa hầm mỏ
   caveFront: { x: 38, y: 7 },
   anvil: { x: 7, y: 6 },
   cart: { x: 11, y: 6 },
-  // Lối đi (không mọc đá): đường ray từ cổng vào tới hang
-  paths: [[1, 14, 38, 15], [37, 6, 38, 15], [6, 7, 13, 13]],
-  // Mỏm đá cao (vách hẻm núi)
-  plateaus: [[17, 3, 22, 7], [26, 18, 32, 22], [6, 20, 11, 24], [40, 20, 43, 25], [48, 7, 53, 11], [50, 27, 56, 31], [16, 30, 23, 34], [34, 31, 38, 35]],
+  // Đường đất nện (không mọc quặng): từ cổng vào tới cửa hầm, sân xưởng
+  paths: [[1, 14, 38, 15], [36, 6, 38, 15], [3, 7, 13, 13]],
+  lair: [48, 12, 61, 22], // lãnh địa bầy sói
 };
+// Mỏm đá giữa hẻm [x, y, bán kính ngang, dọc] & hồ nước mỏ (điểm ảnh)
+const CRAGS = [[20, 7, 3.4, 2.3], [29, 21, 4.2, 2.4], [9, 21, 3.4, 2.2], [45, 22, 2.8, 3], [51, 8.5, 3.4, 2], [54, 29, 4.2, 2.4], [18, 31, 4.6, 2.4], [43, 33, 2.6, 2]];
+const LAKE = { kind: 'water', cx: 33 * TILE, cy: 30.5 * TILE, rx: 80, ry: 44 };
+let GRID = null;
+function grid() {
+  if (GRID) return GRID;
+  const { w, h } = QUARRY, N = noise(41);
+  const wall = Array.from({ length: h }, () => Array(w).fill(false));
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const n = N(x / 4.5, y / 4.5);
+      let top = 3 + Math.round(n * 1.6);
+      if (x >= 33 && x <= 41) top = 5; // vách thẳng để đục cửa hầm
+      if (x >= 55 && x <= 60) top = 4; // hang sói
+      if (x >= 2 && x <= 13) top = 4;
+      const left = y >= 13 && y <= 16 ? 0 : 1 + Math.round(n * 2);
+      wall[y][x] = y <= top || y >= h - 2 - Math.round(n * 2) || x < left || x >= w - 2 - Math.round(n * 2.4) || CRAGS.some(([cx, cy, rx, ry]) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + (n - 0.5) * 0.9 < 1);
+    }
+  return (GRID = tidyGrid(wall, w, h, 3, 14));
+}
 
 // Yêu cầu cuốc chim & độ cứng
 const NODES = {
-  stone: { name: 'Bê tông vỡ', hp: 2, lv: 1 },
-  ore_copper: { name: 'Đống dây đồng', hp: 3, lv: 1 },
-  ore_iron: { name: 'Đống thép vụn', hp: 5, lv: 2 },
-  ore_gold: { name: 'Đống bo mạch', hp: 7, lv: 3 },
+  stone: { name: 'Tảng đá', hp: 2, lv: 1 },
+  ore_copper: { name: 'Mạch quặng đồng', hp: 3, lv: 1 },
+  ore_iron: { name: 'Mạch quặng sắt', hp: 5, lv: 2 },
+  ore_gold: { name: 'Mạch quặng vàng', hp: 7, lv: 3 },
   geode: { name: 'Hộp khoá quân dụng', hp: 3, lv: 1 },
-  boulder: { name: 'Đống sắt vụn lớn', hp: 10, lv: 2 },
+  boulder: { name: 'Tảng đá lớn', hp: 10, lv: 2 },
 };
 const TIER = ['', 'thường', 'đồng', 'sắt', 'vàng'];
 
@@ -45,122 +67,129 @@ export const GEODE_LOOT = {
 };
 export const GEODE_PRICE = 25;
 
-function rng(seed) {
-  return () => {
-    seed = (seed * 1664525 + 1013904223) % 4294967296;
-    return seed / 4294967296;
-  };
-}
-
 const inRect = (x, y, [x0, y0, x1, y1], pad = 0) => x >= x0 - pad && x <= x1 + pad && y >= y0 - pad && y <= y1 + pad;
 
 export function buildQuarry(s) {
-  const Q = QUARRY;
-  // ---- Hình từ PostApocalypse Asset Pack (tools/make_pa_props.py, atlas 'pa') ----
-  const r = rng(99);
-  const h2 = (x, y) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
-  const T = TILE;
-  const pa = (px, py, f, ox = 0.5, d = py) => s.add.image(px, py, 'pa', f).setOrigin(ox, 1).setDepth(d);
-  // Nền đất bạc màu + đường nhựa nứt
-  for (let y = 0; y < Q.h; y++)
-    for (let x = 0; x < Q.w; x++) {
-      const onPath = Q.paths.some((p) => inRect(x, y, p));
-      const hv = h2(x, y) % 23;
-      const f = onPath ? `asphalt${hv % 3}` : `dirt${hv < 2 ? 6 + hv : hv % 6}`;
-      s.add.image(x * T, y * T, 'pa', f).setOrigin(0).setDepth(-999);
+  const Q = QUARRY, T = TILE;
+  const wall = grid();
+  const isWall = (x, y) => x < 0 || y < 0 || x >= Q.w || y >= Q.h || wall[y][x];
+  const r = rand(99);
+  const img = (px, py, f, d = py, tex = 'mine') => s.add.image(Math.round(px), Math.round(py), tex, f).setOrigin(0.5, 1).setDepth(d);
+  const flat = (x, y, f) => s.add.image(x * T, y * T, 'mine', f).setOrigin(0).setDepth(-980);
+  // khoảng cách tới đường đất nện (âm = trong đường)
+  const road = (px, py) => {
+    let best = 99;
+    for (const [x0, y0, x1, y1] of Q.paths) {
+      const dx = Math.max(x0 * T - px, px - (x1 + 1) * T), dy = Math.max(y0 * T - py, py - (y1 + 1) * T);
+      best = Math.min(best, dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy));
     }
-  for (let i = 0; i < 16; i++) s.add.ellipse(r() * s.worldW, r() * s.worldH, 20 + r() * 26, 8 + r() * 8, 0x2a2622, 0.3).setDepth(-988); // vệt dầu
-  for (let x = 1; x <= 36; x++) s.add.image(x * T + 8, 15 * T, 'q_rail').setRotation(Math.PI / 2).setDepth(-980).setTint(0xb0aaa0);
-  for (let y = 8; y <= 15; y++) s.add.image(38 * T, y * T + 8, 'q_rail').setDepth(-980).setTint(0xb0aaa0);
-
-  // Gò rác (ghép ô: góc / cạnh / giữa) — dùng làm tường bao & mỏm cao
-  const mound = (x0, y0, x1, y1, wall = true) => {
-    for (let y = y0; y <= y1; y++)
-      for (let x = x0; x <= x1; x++) {
-        const v = y === y0 ? 't' : y === y1 ? 'b' : '';
-        const hz = x === x0 ? 'l' : x === x1 ? 'r' : '';
-        const f = v || hz ? `g_${v}${hz}` : `g_c${h2(x, y) % 8}`;
-        s.add.image(x * T, y * T, 'pa', f).setOrigin(0).setDepth(-960);
-        s.blocked.add(key(x, y));
-      }
-    if (wall) s.addWall(x0 * T, y0 * T, (x1 - x0 + 1) * T, (y1 - y0 + 1) * T - 4);
+    return best;
   };
-  // Phía bắc: hàng container dựng đứng chồng sát nhau
-  const vert = ['cont_1_gray_vertical', 'cont_5_red_vertical', 'cont_9_green_vertical', 'cont_2_gray_vertical_og_bleak-yellow', 'cont_6_red_vertical_og_bleak-yellow', 'cont_10_green_vertical_og_bleak-yellow'];
-  for (let px = -6, i = 0; px < s.worldW; px += 28, i++) pa(px + 14, 3 * T + 2, vert[h2(i, 7) % vert.length], 0.5, 3 * T - 2);
-  s.addWall(0, 0, s.worldW, 3 * T - 4);
-  for (let x = 0; x < Q.w; x++) for (let y = 0; y < 3; y++) s.blocked.add(key(x, y));
-  // Tây / đông / nam: gò rác bao quanh (chừa lối ra làng)
-  mound(0, 3, 1, Q.exit[0].y - 1, false);
-  mound(0, Q.exit[1].y + 1, 1, Q.h - 1, false);
-  mound(Q.w - 2, 3, Q.w - 1, Q.h - 1, false);
-  mound(2, Q.h - 2, Q.w - 3, Q.h - 1, false);
-  s.addWall(0, 3 * T, 2 * T, (Q.exit[0].y - 3) * T);
-  s.addWall(0, (Q.exit[1].y + 1) * T, 2 * T, s.worldH);
-  s.addWall(s.worldW - 2 * T, 0, 2 * T, s.worldH);
-  s.addWall(0, s.worldH - 2 * T, s.worldW, 2 * T);
+  renderRock(s, { key: 'quarry_bg', W: Q.w, H: Q.h, wall: isWall, theme: 'quarry', seed: 41, liquids: [LAKE], road });
+  gridWalls(s, isWall, Q.w, Q.h);
   for (const e of Q.exit) s.exits.set(key(e.x, e.y), { map: 'village', spawn: Q.toVillage });
 
-  // Mỏm cao: gò rác + xe nát / container chất lên trên
-  const heap = [['scrap_orange', 'cont_3_gray_horizontal'], ['flip_blue', 'cont_8_red_horizontal_og_bleak-yellow'], ['scrap_green', 'tire_1'], ['flip_orange', 'barrel_rust_red_1'], ['scrap_blue', 'cont_12_green_horizontal_og_bleak-yellow'], ['flip_orange', 'cont_4_gray_horizontal_og_bleak-yellow'], ['scrap_red', 'washing_machine'], ['carv_yellow', 'refrigerator']];
-  Q.plateaus.forEach(([x0, y0, x1, y1], i) => {
-    mound(x0, y0, x1, y1);
-    const cx = ((x0 + x1 + 1) / 2) * T, by = (y1 + 1) * T - 6;
-    pa(cx - 6, by - 10, heap[i][1], 0.5, by - 12);
-    pa(cx + 4, by, heap[i][0], 0.5, by);
-  });
+  // Vật chắn đường: x, y = ô trái-dưới; w = số ô
+  const solid = (x, y, w = 1) => {
+    s.addWall(x * T + 1, y * T + 4, w * T - 2, 11, false);
+    for (let i = 0; i < w; i++) s.blocked.add(key(x + i, y));
+  };
+  const free = (x, y, w = 1) => {
+    for (let i = 0; i < w; i++) if (isWall(x + i, y) || s.blocked.has(key(x + i, y)) || Q.paths.some((p) => inRect(x + i, y, p))) return false;
+    return true;
+  };
+  const put = (f, x, y, w = 1, tex = 'mine') => {
+    if (!free(x, y, w)) return null;
+    const o = img(x * T + (w * T) / 2, (y + 1) * T, f, (y + 1) * T, tex);
+    s.fx.shadow(o.x, o.y - 1, Math.min(o.width, w * T + 4));
+    solid(x, y, w);
+    return o;
+  };
 
-  // Xe gỉ sét nằm rải rác (chắn đường đi)
-  for (const [x, y, f, w] of [[15, 10, 'scrap_red', 3], [30, 9, 'van_blue', 3], [22, 24, 'bus', 4], [36, 25, 'car_orange', 3], [3, 26, 'truck', 4], [57, 18, 'truck', 4], [44, 37, 'bus', 4], [8, 36, 'van_green', 3], [58, 35, 'scrap_blue', 3]]) {
-    const img = pa(x * T + (w * T) / 2, (y + 1) * T + 2, f);
-    s.addWall(x * T + 2, y * T + 2, w * T - 4, 12);
-    for (let dx = 0; dx < w; dx++) s.blocked.add(key(x + dx, y));
-    if (img.height > 30) for (let dx = 0; dx < w; dx++) s.blocked.add(key(x + dx, y - 1));
-  }
-  // Đồ lặt vặt: thùng phuy, lốp, pallet, tủ lạnh, máy giặt, túi rác
-  const small = ['barrel_rust_red_1', 'barrel_rust_blue_2', 'tire_1', '2_tires_grass_bleak_yellow', 'pallet_1', 'refrigerator', 'washing_machine', 'trash_bag_1', 'barrel_rust_red_2', 'pallet_2', 'tire_2_grass_bleak_yellow', 'shopping_cart'];
-  for (const [x, y] of [[4, 9], [25, 12], [34, 20], [14, 26], [3, 5], [24, 4], [33, 12], [43, 5], [10, 17], [28, 26], [41, 15], [19, 18], [46, 14], [55, 5], [60, 24], [47, 25], [30, 36], [12, 30], [40, 28], [58, 12]]) {
-    if (s.blocked.has(key(x, y)) || Q.paths.some((p) => inRect(x, y, p))) continue;
-    pa(x * T + 8, (y + 1) * T, small[h2(x, y) % small.length]);
-    s.addWall(x * T + 2, y * T + 4, 12, 10);
-    s.blocked.add(key(x, y));
-  }
-  // Rác vụn trên đất (không chắn)
-  for (let i = 0; i < 70; i++) {
-    const x = 2 + Math.floor(r() * (Q.w - 4)), y = 4 + Math.floor(r() * (Q.h - 7));
-    if (s.blocked.has(key(x, y))) continue;
-    const f = ['cardboard_1', 'cardboard_2', 'iron_beam', 'gray_brick', 'rock1', 'rock3', 'rock5', 'trash_bag_2'][Math.floor(r() * 8)];
-    s.add.image(x * T + r() * 12 + 2, y * T + r() * 12 + 4, 'pa', f).setDepth(-970);
+  // Hồ nước mỏ: chặn lối đi, lấp lánh
+  for (let y = 0; y < Q.h; y++)
+    for (let x = 0; x < Q.w; x++) if (((x * T + 8 - LAKE.cx) / LAKE.rx) ** 2 + ((y * T + 8 - LAKE.cy) / LAKE.ry) ** 2 < 1.02 && !isWall(x, y)) s.addWall(x * T, y * T, T, T);
+  for (let i = 0; i < 12; i++) {
+    const a = r() * 6.28, d = Math.sqrt(r()) * 0.75;
+    const g = s.add.rectangle(Math.round(LAKE.cx + Math.cos(a) * d * LAKE.rx), Math.round(LAKE.cy + Math.sin(a) * d * LAKE.ry), 4 + Math.floor(r() * 5), 1, 0xd8fff0).setAlpha(0).setDepth(-985);
+    s.tweens.add({ targets: g, alpha: 0.7, x: g.x + 4, duration: 1100 + r() * 900, delay: r() * 2500, yoyo: true, repeat: -1, repeatDelay: 600 + r() * 1500 });
   }
 
-  // Cửa xuống tầng hầm sâu
-  const c = Q.cave;
-  const cave = s.add.image(c.x * TILE, (c.y + 1) * TILE, 'q_door').setOrigin(0, 1).setDepth((c.y + 1) * TILE);
-  s.addWall(cave.x + 2, cave.y - 34, 44, 32);
-  s.fx.light(cave.x + 40, cave.y - 18, 22);
-  s.add.text(cave.x + 24, cave.y - 50, 'Hầm sâu', { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '40px', color: '#fdd179', stroke: '#3d3333', strokeThickness: 8 }).setScale(0.25).setOrigin(0.5).setDepth(9000);
+  // Đường ray: cổng → cua → cửa hầm, và nhánh chở than phía đông
+  for (let x = 0; x < 36; x++) flat(x, 15, 'rail_h');
+  flat(36, 14, 'rail_c');
+  for (let y = 6; y < 14; y++) flat(37, y, 'rail_v');
+  for (let x = 40; x < 48; x++) flat(x, 13, 'rail_h');
+
+  // Cửa hầm mỏ
+  const c = Q.cave, gx = 37 * T + 8;
+  const portal = img(gx, (c.y + 1) * T + 2, 'portal', (c.y + 1) * T);
+  s.fx.light(portal.x, portal.y - 30, 34);
+  s.add.image(gx, portal.y - 6, 'fx_glow').setDisplaySize(52, 34).setTint(0xffb050).setBlendMode('ADD').setAlpha(0.35).setDepth(portal.depth + 1);
+  s.add.text(gx, portal.y - 56, 'Hầm mỏ sâu', { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '40px', color: '#fdd179', stroke: '#3d3333', strokeThickness: 8 }).setScale(s.txtK).setOrigin(0.5).setDepth(9000);
   for (let x = c.x; x < c.x + 3; x++) s.statics.set(key(x, c.y), () => caveAction(s));
 
-  // Bàn đập hốc đá
-  const a = Q.anvil;
-  s.add.image(a.x * TILE, (a.y + 1) * TILE, 'q_anvil').setOrigin(0, 1).setDepth((a.y + 1) * TILE);
-  s.fx.shadow(a.x * TILE + 16, (a.y + 1) * TILE - 1, 30);
-  s.addWall(a.x * TILE + 2, a.y * TILE + 4, 28, 11);
-  for (const x of [a.x, a.x + 1]) {
-    s.blocked.add(key(x, a.y));
-    s.statics.set(key(x, a.y), () => ({ label: 'Bàn phá khoá', run: () => bus.emit('panel', geodePanel) }));
+  // Tháp tời + kho bên cửa hầm
+  put('headframe', 41, 10, 4);
+  put('cart_coal', 45, 13, 2);
+  put('stopper', 47, 13);
+  put('coal', 40, 7, 2), put('crate_coal', 42, 7), put('crate', 43, 7), put('crate', 34, 7), put('coal', 32, 7, 2);
+  put('cart', 33, 12, 2), put('grind', 31, 12, 2);
+  for (const [x, y] of [[5, 13], [16, 13], [27, 13], [34, 13], [40, 11]]) {
+    if (isWall(x, y) || s.blocked.has(key(x, y))) continue;
+    const l = img(x * T + 8, (y + 1) * T, 'lamp_post');
+    s.fx.light(l.x + 4, l.y - 22, 38);
+    solid(x, y);
   }
-  sign(s, a.x + 2, a.y - 1, 'Phá hộp khoá');
 
-  // Xe goòng: bán khoáng sản
+  // Sân xưởng: lò luyện, bàn phá khoá, xe thu mua
+  s.add.sprite(4 * T + 8, 7 * T, 'mine', 'smelter0').setOrigin(0.5, 1).setDepth(7 * T).play('smelter');
+  solid(3, 6, 3);
+  s.fx.light(4 * T + 8, 7 * T - 16, 40);
+  const smoke = () => {
+    const o = s.add.image(4 * T + 8, 3 * T + 4, 'fx_dust').setDepth(9000).setTint(0x6a625c).setAlpha(0.5).setScale(1.2);
+    s.tweens.add({ targets: o, y: o.y - 34, x: o.x + 10 + Math.random() * 8, scale: 3.2, alpha: 0, duration: 2600, onComplete: () => o.destroy() });
+  };
+  if (s.textures.exists('fx_dust')) s.time.addEvent({ delay: 520, loop: true, callback: smoke });
+  for (let x = 3; x < 6; x++) s.statics.set(key(x, 6), () => ({ act: false, label: 'Lò luyện — mang quặng về bàn chế tạo để nấu thành thỏi' }));
+
+  const a = Q.anvil;
+  img(a.x * T + 16, (a.y + 1) * T, 'anvil');
+  s.fx.shadow(a.x * T + 16, (a.y + 1) * T - 1, 30);
+  solid(a.x, a.y, 2);
+  for (const x of [a.x, a.x + 1]) s.statics.set(key(x, a.y), () => ({ label: 'Bàn phá khoá', run: () => bus.emit('panel', geodePanel) }));
+  sign(s, a.x + 2, a.y, 'Phá hộp khoá');
+
   const ct = Q.cart;
-  s.add.image(ct.x * TILE, (ct.y + 1) * TILE, 'q_cart').setOrigin(0, 1).setDepth((ct.y + 1) * TILE);
-  s.fx.shadow(ct.x * TILE + 16, (ct.y + 1) * TILE - 1, 30);
-  s.addWall(ct.x * TILE + 2, ct.y * TILE + 4, 28, 11);
-  for (const x of [ct.x, ct.x + 1]) {
-    s.blocked.add(key(x, ct.y));
-    s.statics.set(key(x, ct.y), () => ({ label: 'Xe thu mua phế liệu', run: () => bus.emit('panel', mineralPanel) }));
+  img(ct.x * T + 16, (ct.y + 1) * T, 'cart_ore');
+  s.fx.shadow(ct.x * T + 16, (ct.y + 1) * T - 1, 30);
+  solid(ct.x, ct.y, 2);
+  for (const x of [ct.x, ct.x + 1]) s.statics.set(key(x, ct.y), () => ({ label: 'Xe thu mua quặng & phế liệu', run: () => bus.emit('panel', mineralPanel) }));
+  put('crate', 14, 6), put('crate_coal', 14, 7);
+
+  // Khu xác xe & thùng phuy (phía nam)
+  for (const [x, y, f, w] of [[23, 26, 'bus', 4], [38, 25, 'car_orange', 3], [4, 28, 'truck', 4], [48, 35, 'bus', 4], [8, 34, 'van_green', 3], [25, 34, 'scrap_blue', 3], [29, 9, 'van_blue', 3], [14, 18, 'scrap_red', 3], [12, 25, 'flip_orange', 3], [38, 36, 'carv_yellow', 3]]) {
+    const o = put(f, x, y, w, 'pa');
+    if (o && o.height > 30) for (let i = 0; i < w; i++) s.blocked.add(key(x + i, y - 1));
   }
+  const small = ['barrel_rust_red_1', 'barrel_rust_blue_2', 'tire_1', 'pallet_1', 'refrigerator', 'washing_machine', 'trash_bag_1', 'barrel_rust_red_2', 'tire_2_grass_bleak_yellow', 'shopping_cart'];
+  for (const [i, [x, y]] of [[27, 26], [22, 27], [15, 25], [8, 28], [11, 35], [37, 26], [41, 25], [13, 19], [3, 20], [28, 35], [24, 35], [17, 18], [52, 36], [47, 36], [32, 10], [12, 34]].entries()) put(small[i % small.length], x, y, 1, 'pa');
+
+  // Đá nhọn & cỏ dưới chân vách, đá vụn
+  for (let i = 0, n = 0; i < 700 && n < 30; i++) {
+    const x = 2 + Math.floor(r() * (Q.w - 4)), y = 5 + Math.floor(r() * (Q.h - 8));
+    if (!free(x, y) || road(x * T + 8, y * T + 8) < 20 || !(isWall(x - 1, y) || isWall(x + 1, y) || isWall(x, y + 1))) continue;
+    if (inRect(x, y, [32, 4, 47, 14]) || inRect(x, y, [1, 4, 15, 14])) continue;
+    n++;
+    put(['cliff_mid', 'cliff_tall', 'cliff_mid', 'rock2'][Math.floor(r() * 4)], x, y).setFlipX(r() < 0.5);
+  }
+
+  // Hang sói: xương vương vãi trước cửa hang
+  const dx = 57 * T + 8, dy = 5 * T + 3;
+  img(dx, dy, 'den', dy - 2);
+  for (const [f, x, y] of [['ribs', 54, 9], ['skull', 58, 8], ['bone', 56, 7.5], ['bone', 60, 11], ['skull', 52, 15], ['ribs', 59, 16], ['bone', 55, 18], ['bone', 50, 13]]) if (!isWall(x, Math.floor(y))) s.add.image(x * T + 8, y * T + 8, 'mine', f).setDepth(-970);
+  for (let i = 0; i < 5; i++) s.add.image((51 + r() * 9) * T, (8 + r() * 11) * T, 'surv', `blood${i % 2}`).setDepth(-972).setAlpha(0.55);
+  sign(s, 46, 15, 'Coi chừng thú dữ!');
 
   // Đá & quặng (mọc lại mỗi ngày)
   s.quarrySprites = new Map();
@@ -168,49 +197,95 @@ export function buildQuarry(s) {
   for (const k of Object.keys(state.quarry.nodes)) renderNode(s, k);
   if (!state.quarryVisited) {
     state.quarryVisited = true;
-    toast('Bãi phế liệu! Bê tông & phế liệu có lại mỗi sáng. Hộp khoá mang tới bàn phá khoá để mở.');
+    toast('Bãi phế liệu — mỏ lộ thiên cũ. Mạch quặng lộ ra mỗi sáng, coi chừng bầy sói phía đông!');
   }
+  spawnBeasts(s, isWall);
 }
 
 function sign(s, x, y, text) {
-  s.add.image(x * TILE + 8, (y + 1) * TILE, 'nature', 'sign').setOrigin(0.5, 1).setDepth((y + 1) * TILE);
-  s.add.text(x * TILE + 8, y * TILE - 2, text, { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '32px', color: '#fee1b8', stroke: '#3d3333', strokeThickness: 7 }).setScale(0.25).setOrigin(0.5, 1).setDepth(9000);
+  s.add.image(x * TILE + 8, (y + 1) * TILE, 'flora', 'sign').setOrigin(0.5, 1).setDepth((y + 1) * TILE);
+  s.add.text(x * TILE + 8, y * TILE - 2, text, { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '32px', color: '#fee1b8', stroke: '#3d3333', strokeThickness: 7 }).setScale(s.txtK).setOrigin(0.5, 1).setDepth(9000);
 }
 
-// Ô trống để mọc đá
+// Thú nhiễm bệnh: ban ngày chuột ở bãi xe, bầy sói phía đông; ban đêm thêm dơi bay ra từ hầm và sói đi hoang.
+// Con nào đã hạ thì tới sáng mai mới có lại (state.quarry.hunt).
+function spawnBeasts(s, isWall) {
+  s.combat = new Combat(s, null);
+  const night = nightFactor() > 0.4;
+  const list = [['rat', 24, 28], ['wolf', 56, 14], ['rat', 12, 27], ['wolf', 53, 17], ['wolf', 58, 18]];
+  if (night) list.push(['bat', 38, 9], ['bat', 34, 10], ['bat', 42, 15], ['wolf', 30, 26], ['wolf', 22, 20], ['rat', 28, 11]);
+  if (toolLv('pickaxe') >= 3) list.push(['bear', 57, 24]);
+  const p = s.spawnAt || Q0;
+  for (const [type, x, y] of list.slice(state.quarry.hunt || 0)) {
+    for (let i = 0; i < 40; i++) {
+      const tx = x + Math.round((Math.random() - 0.5) * (4 + i / 2)), ty = y + Math.round((Math.random() - 0.5) * (4 + i / 2));
+      if (isWall(tx, ty) || s.blocked.has(key(tx, ty)) || Math.hypot(tx - p.x, ty - p.y) < 9) continue;
+      s.combat.spawnZombie(type, tx, ty);
+      break;
+    }
+  }
+}
+const Q0 = { x: 2, y: 14 };
+
+// Ô trống để mọc quặng
 function freeTile(s, x, y) {
   const Q = QUARRY;
-  if (x < 2 || x > Q.w - 3 || y < 4 || y > Q.h - 3) return false;
+  if (x < 2 || x > Q.w - 3 || y < 5 || y > Q.h - 3) return false;
   if (Q.paths.some((p) => inRect(x, y, p))) return false;
-  if (Q.plateaus.some((p) => inRect(x, y, p, 1))) return false;
   if (inRect(x, y, [Q.cave.x - 1, Q.cave.y - 3, Q.cave.x + 3, Q.cave.y + 2])) return false;
-  if (inRect(x, y, [Q.anvil.x - 1, Q.anvil.y - 2, Q.cart.x + 2, Q.cart.y + 1])) return false;
+  if (inRect(x, y, [39, 12, 48, 14])) return false; // nhánh ray chở than
   return !s.blocked.has(key(x, y));
 }
 
+// Quặng mọc thành mạch dọc chân vách: giữa mạch là quặng, rìa là đá
 function spawnNodes(s) {
   const dayKey = `${state.year}-${state.season}-${state.day}`;
   state.quarry = state.quarry || { day: null, nodes: {} };
-  if (state.quarry.day === dayKey) return;
+  if (state.quarry.day === dayKey && state.quarry.v === 3) return;
   state.quarry.day = dayKey;
+  state.quarry.v = 3; // v3: bản đồ mỏ lộ thiên
+  state.quarry.hunt = 0;
   const nodes = (state.quarry.nodes = {});
+  const wall = grid();
   const taken = new Set();
   const can = (x, y) => freeTile(s, x, y) && !taken.has(key(x, y));
-  for (let i = 0, tries = 0; i < 115 && tries < 3000; tries++) {
-    const x = 2 + Math.floor(Math.random() * (QUARRY.w - 4)), y = 4 + Math.floor(Math.random() * (QUARRY.h - 6));
-    const r = Math.random();
-    if (r < 0.07 && [[0, 0], [1, 0], [0, 1], [1, 1]].every(([dx, dy]) => can(x + dx, y + dy))) {
-      nodes[key(x, y)] = { type: 'boulder', hp: NODES.boulder.hp };
-      for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) taken.add(key(x + dx, y + dy));
-      i++;
-      continue;
-    }
-    if (!can(x, y)) continue;
-    // Đá thường đứng sát nhau thành cụm cho đẹp
-    const type = r < 0.5 ? 'stone' : r < 0.72 ? 'ore_copper' : r < 0.84 ? 'ore_iron' : r < 0.9 ? 'ore_gold' : 'geode';
-    nodes[key(x, y)] = { type, hp: NODES[type].hp };
-    taken.add(key(x, y));
+  const add = (x, y, type) => ((nodes[key(x, y)] = { type, hp: NODES[type].hp }), taken.add(key(x, y)));
+  const hugs = (x, y) => [[0, -1], [1, 0], [-1, 0], [0, 1]].some(([a, b]) => wall[y + b]?.[x + a]);
+  let n = 0;
+  const veins = [];
+  for (let tries = 0; veins.length < 19 && tries < 2500; tries++) {
+    const x = 2 + Math.floor(Math.random() * (QUARRY.w - 4)), y = 5 + Math.floor(Math.random() * (QUARRY.h - 8));
+    if (!can(x, y) || !hugs(x, y) || veins.some(([a, b]) => Math.hypot(a - x, b - y) < 6)) continue;
+    veins.push([x, y]);
+  }
+  // Chia quặng: 5 mạch vàng ở xa nhất về phía đông (đất của sói), còn lại sắt / đồng xen kẽ
+  veins.sort((a, b) => b[0] - a[0]);
+  veins.forEach((v, i) => (v[2] = i < 5 ? 'ore_gold' : i % 5 < 2 ? 'ore_iron' : 'ore_copper'));
+  for (const [vx, vy, ore] of veins) {
+    const spots = [];
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -3; dx <= 3; dx++) if (can(vx + dx, vy + dy)) spots.push([vx + dx, vy + dy, Math.hypot(dx * 0.8, dy * 1.2) + Math.random() * 0.9]);
+    spots.sort((a, b) => a[2] - b[2]);
+    const size = 5 + Math.floor(Math.random() * 3), cores = ore === 'ore_gold' ? 1 + (Math.random() < 0.4 ? 1 : 0) : ore === 'ore_iron' ? 2 : 3;
+    spots.slice(0, size).forEach(([x, y], i) => {
+      const t = i < cores ? ore : Math.random() < 0.1 ? 'geode' : 'stone';
+      add(x, y, t);
+      n++;
+    });
+  }
+  // Tảng lớn & đá lẻ
+  for (let i = 0, tries = 0; i < 8 && tries < 1500; tries++) {
+    const x = 2 + Math.floor(Math.random() * (QUARRY.w - 5)), y = 5 + Math.floor(Math.random() * (QUARRY.h - 9));
+    const four = [[0, 0], [1, 0], [0, 1], [1, 1]];
+    if (!four.every(([a, b]) => can(x + a, y + b))) continue;
+    add(x, y, 'boulder');
+    for (const [a, b] of four) taken.add(key(x + a, y + b));
     i++;
+  }
+  for (let tries = 0; n < 122 && tries < 3000; tries++) {
+    const x = 2 + Math.floor(Math.random() * (QUARRY.w - 4)), y = 5 + Math.floor(Math.random() * (QUARRY.h - 8));
+    if (!can(x, y) || Math.random() > (hugs(x, y) ? 0.9 : 0.2)) continue;
+    add(x, y, Math.random() < 0.3 ? 'geode' : 'stone');
+    n++;
   }
   changed();
 }
@@ -227,14 +302,14 @@ function renderNode(s, k) {
   const [x, y] = k.split(',').map(Number);
   if (!o) return;
   const objs = [];
-  let img;
-  if (o.type === 'boulder') img = s.add.image(x * TILE + 16, (y + 2) * TILE, 'q_boulder').setOrigin(0.5, 1).setDepth((y + 2) * TILE - 1);
-  else if (o.type === 'stone') img = s.add.image(x * TILE + 8, (y + 1) * TILE, 'cave_rubble').setOrigin(0.5, 1);
-  else if (o.type === 'geode') img = s.add.image(x * TILE + 8, (y + 1) * TILE - 1, 'q_geode').setOrigin(0.5, 1);
-  else img = s.add.image(x * TILE + 8, (y + 1) * TILE, o.type).setOrigin(0.5, 1);
-  if (o.type !== 'boulder') img.setDepth((y + 1) * TILE - 1);
+  const big = o.type === 'boulder', v = (x * 3 + y * 5) % 2;
+  const frame = big ? 'boulder' : o.type === 'stone' ? `rock${(x * 7 + y * 3) % 3}` : `${o.type}${v}`;
+  const img = o.type === 'geode' ? s.add.image(x * TILE + 8, (y + 1) * TILE - 1, 'q_geode') : s.add.image(x * TILE + (big ? 16 : 8), (y + (big ? 2 : 1)) * TILE, 'mine', frame);
+  img.setOrigin(0.5, 1).setDepth((y + (big ? 2 : 1)) * TILE - 1);
+  objs.push(s.add.ellipse(img.x + 1, img.y - 1, img.width + 2, big ? 9 : 6, 0x1c0f0d, 0.32).setDepth(-960));
+  if (o.type.startsWith('ore_') && v) glint(s, img, objs);
   if ((x + y) % 2) img.setFlipX(true);
-  objs.push(img);
+  objs.unshift(img);
   const w = o.type === 'boulder' ? 2 : 1;
   objs.push(s.addWall(x * TILE + 2, y * TILE + (w === 2 ? 6 : 4), w * TILE - 4, w * TILE - (w === 2 ? 8 : 5), false));
   s.quarrySprites.set(k, objs);
@@ -242,6 +317,13 @@ function renderNode(s, k) {
     s.blocked.add(key(cx, cy));
     s.statics.set(key(cx, cy), (sel) => nodeAction(s, k, sel));
   }
+}
+
+// Quặng lâu lâu loé sáng cho dễ thấy
+export function glint(s, img, objs) {
+  const g = s.add.image(img.x - 3 + Math.random() * 7, img.y - 8 - Math.random() * 5, 'fx_spark').setDepth(img.depth + 1).setTint(0xfff6d0).setScale(0).setAlpha(0.9);
+  s.tweens.add({ targets: g, scale: 1, angle: 90, duration: 260, yoyo: true, repeat: -1, delay: Math.random() * 3000, repeatDelay: 2200 + Math.random() * 2500 });
+  objs.push(g);
 }
 
 function clearNode(s, k, o) {
@@ -263,7 +345,7 @@ function nodeAction(s, k, sel) {
     label: `Đập ${n.name}`,
     run: () => {
       if (!useEnergy(energyCost('pickaxe'))) return;
-      s.playAction('axe');
+      s.playAction('pickaxe');
       sfx('pick');
       o.hp -= toolLv('pickaxe');
       const [x, y] = k.split(',').map(Number);
@@ -298,16 +380,16 @@ function nodeAction(s, k, sel) {
 }
 
 function caveAction(s) {
-  if (!unlocked('deepcave')) return { act: false, label: `Hầm sâu — mở ở uy tín cấp ${needLevel('deepcave')}` };
+  if (!unlocked('deepcave')) return { act: false, label: `Hầm mỏ sâu — mở ở uy tín cấp ${needLevel('deepcave')}` };
   return {
-    label: 'Xuống tầng hầm sâu',
+    label: 'Xuống hầm mỏ',
     run: () =>
       bus.emit('dialog', {
         face: 'portrait',
-        name: 'Tầng hầm sâu',
+        name: 'Hầm mỏ sâu',
         text: state.deepDeepest
-          ? `Tầng sâu nhất đã tới: ${state.deepDeepest}. Tầng 1–10 kho lạnh, 11–20 phòng lò hơi, từ 21 phòng thí nghiệm. Thang máy dừng mỗi 5 tầng:`
-          : 'Hơi lạnh phả ra từ cửa thép... Tầng hầm sâu của căn cứ có phế liệu quý, hộp khoá và nhiều zombie lính hơn hầm trong rừng. Mang theo vũ khí và đồ ăn nhé!',
+          ? `Tầng sâu nhất đã tới: ${state.deepDeepest}. Tầng 1–5 hầm mỏ cũ, 6–10 hang băng, 11–20 hang dung nham, từ 21 hang tinh thể. Thang máy dừng mỗi 5 tầng:`
+          : 'Gió lạnh lùa ra từ lòng núi, xen tiếng đập cánh... Dưới này nhiều quặng quý và đá quý, nhưng dơi, sói, gấu nhiễm bệnh đã làm tổ. Mang theo vũ khí và đồ ăn nhé!',
         choices: [...mineEntryChoices(s, 'deep'), { label: 'Thôi', onClick: null }],
       }),
   };
@@ -335,7 +417,7 @@ export const geodePanel = {
   title: 'Bàn phá khoá',
   rows() {
     return Object.keys(GEODE_LOOT).map((id) => ({
-      icon: { tex: ITEMS[id].tex },
+      icon: { tex: ITEMS[id].tex, frame: ITEMS[id].frame },
       name: `${ITEMS[id].name} — đang có ${count(id)}`,
       desc: `${GEODE_PRICE} xu/lần · ra: ${GEODE_LOOT[id].slice(0, 3).map(([o]) => ITEMS[o].name).join(', ')}…`,
       buttons: [
@@ -355,10 +437,10 @@ export const geodePanel = {
 // ---------- Xe goòng: bán khoáng sản ----------
 const MINERALS = () => Object.keys(ITEMS).filter((id) => /^(ore_|gem_|bar_|geode)/.test(id) || id === 'stone');
 export const mineralPanel = {
-  title: 'Xe thu mua phế liệu',
+  title: 'Xe thu mua quặng',
   rows() {
     const ids = MINERALS().filter((id) => count(id) > 0);
-    if (!ids.length) return [{ name: 'Chưa có phế liệu nào trong túi', desc: 'Đập bê tông, đống phế liệu và hộp khoá rồi quay lại bán nhé', buttons: [] }];
+    if (!ids.length) return [{ name: 'Chưa có quặng nào trong túi', desc: 'Đập đá, mạch quặng và hộp khoá rồi quay lại bán nhé', buttons: [] }];
     return ids.map((id) => ({
       icon: { tex: ITEMS[id].tex, frame: ITEMS[id].frame },
       name: `${ITEMS[id].name} × ${count(id)}`,

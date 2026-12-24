@@ -26,9 +26,18 @@ export const ZOMBIES = {
   runner: { name: 'Zombie chạy', hp: 16, dmg: 6, speed: 44, sight: 130, xu: [3, 8] },
   brute: { name: 'Zombie khổng lồ', hp: 90, dmg: 18, speed: 15, sight: 100, xu: [15, 30] }, // hình đã to sẵn (PostApocalypse)
   soldier: { name: 'Zombie lính', hp: 50, dmg: 13, speed: 26, sight: 140, xu: [8, 16] },
+  // Thú nhiễm bệnh (tools/make_beasts.py). leap: lấy đà `wind` ms (né lúc này!) rồi lao `ms` ms với tốc độ `speed`, nghỉ `cool` ms
+  rat: { name: 'Chuột đột biến', beast: true, hp: 10, dmg: 4, speed: 50, sight: 110, xu: [1, 4], shadow: 13, aim: 6, reach: 11, leap: { max: 26, wind: 240, speed: 130, ms: 170, cool: 1000 } },
+  bat: { name: 'Dơi nhiễm bệnh', beast: true, fly: true, hp: 12, dmg: 6, speed: 48, sight: 150, xu: [2, 5], shadow: 13, aim: 17, reach: 13, leap: { max: 58, wind: 320, speed: 175, ms: 340, cool: 1500 } },
+  wolf: { name: 'Sói nhiễm bệnh', beast: true, hp: 34, dmg: 11, speed: 50, sight: 150, xu: [6, 14], shadow: 27, aim: 14, reach: 15, leap: { max: 68, wind: 420, speed: 215, ms: 290, cool: 1800 } },
+  bear: { name: 'Gấu nhiễm bệnh', beast: true, heavy: true, hp: 150, dmg: 22, speed: 23, sight: 130, xu: [30, 60], shadow: 36, aim: 16, reach: 20, leap: { max: 95, wind: 720, speed: 180, ms: 520, cool: 2600 } },
 };
 // Đồ rơi khi hạ zombie: [id, tỉ lệ, số lượng tối đa]
 export const ZOMBIE_DROPS = {
+  rat: [['rotflesh', 0.2, 1], ['scrap', 0.2, 1]],
+  bat: [['rotflesh', 0.15, 1], ['gunpowder', 0.2, 1]],
+  wolf: [['rotflesh', 0.6, 2], ['cloth', 0.5, 2], ['bandage', 0.08, 1]],
+  bear: [['rotflesh', 1, 4], ['cloth', 1, 4], ['medkit', 0.3, 1], ['geode', 0.5, 1]],
   walker: [['rotflesh', 0.35, 1], ['cloth', 0.25, 2], ['scrap', 0.2, 2], ['canned', 0.08, 1], ['ammo_pistol', 0.1, 3]],
   runner: [['rotflesh', 0.3, 1], ['cloth', 0.3, 2], ['bandage', 0.1, 1], ['ammo_pistol', 0.12, 3]],
   brute: [['rotflesh', 0.9, 3], ['scrap', 0.8, 5], ['parts', 0.4, 2], ['fuel', 0.3, 1], ['ammo_shell', 0.4, 4]],
@@ -117,7 +126,7 @@ export const BASE = {
     cost: [{ scrap: 15, cloth: 5 }, { scrap: 25, parts: 3, fuel: 2 }, { scrap: 40, parts: 6, battery: 3 }],
   },
   generator: {
-    name: 'Máy phát điện', desc: ['Đèn pha sáng quanh nông trại ban đêm', 'Tủ lạnh: mỗi sáng 2 đồ hộp', 'Radio liên lạc khu quân sự (mở ở bản sau)'],
+    name: 'Máy phát tự chế', desc: ['Đèn soi quanh nông trại ban đêm', 'Hầm lạnh: mỗi sáng 2 đồ hộp', 'Radio liên lạc khu quân sự (mở ở bản sau)'],
     cost: [{ scrap: 20, fuel: 3, parts: 2 }, { scrap: 30, battery: 3, parts: 4 }, { parts: 8, battery: 4, milchip: 3 }],
   },
 };

@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { ITEMS, NPCS, ANIMALS, SKILLS, XP_LEVELS, FESTIVALS, MAX_ENERGY, TICK_MS, DAY_END, DAYS_PER_SEASON, CHEST_SLOTS, BAG_START } from '../config.js';
 import { isTouchDevice } from '../state.js';
+import TouchControls from '../ui/touch.js';
+import { hiIcon } from '../ui/icons.js';
 import { state, ui, bus, changed, save, toast, sfx, season, clockText, hotbarItems, selected, count, resetGame, waterCap, hearts, addItem, bagSlots, bagHasRoom } from '../state.js';
 import { skillLv, skillProgress, maxHp } from '../skills.js';
 import { birthdayText } from '../festivals.js';
@@ -9,6 +11,7 @@ import { BOOK, ACHIEVEMENTS, bookDone, achDone, claim, claimable, trackProgress 
 import { craftRows, furnShopPanel, wallPanel, floorPanel } from '../shops.js';
 import { FURN, FURN_CATS, ownedCount, ensureHome } from '../furniture.js';
 import AudioDirector from '../audio.js';
+import { WEATHER, OUTSIDE, weatherNow } from '../weather.js';
 import { QUESTS, questNow, questIdx, questProgress, checkQuest } from '../quests.js';
 import { growCrops } from '../crops.js';
 import Fishing from '../fishing.js';
@@ -20,8 +23,7 @@ import { raidTick } from '../raid.js';
 import { farmLevel, farmProgress, onHour, storeFor, storeUsed, storeCap, storable, upgradeStore, costText as hdCost } from '../hayday.js';
 
 import { basePanel, craftPanel } from '../survivalPanels.js';
-import { text, textLight, box, buttonKey, C, FONT } from '../ui/theme.js';
-const WEATHER = { sun: 'Nắng', rain: 'Mưa', snow: 'Tuyết' };
+import { text, textLight, box, plate, buttonKey, C, FONT } from '../ui/theme.js';
 
 const SLOT = 56;
 const GAP = 6;
@@ -35,15 +37,21 @@ export default class UIScene extends Phaser.Scene {
     const { width: W, height: H } = this.scale;
     this.W = W;
     this.H = H;
-    this.isTouch = state.touchPref ?? isTouchDevice(this.sys.game);
+    this.isTouch = isTouchDevice(this.sys.game) || !!state.touchPref; // điện thoại: vào game là luôn có nút, dù lần trước lỡ tắt
     this.uiRects = [];
     this.acc = 0;
+    // Scene được dùng lại khi xoay máy: bỏ tham chiếu tới hình đã huỷ (nếu không bảng nhận đồ không tự tắt nữa)
+    this.gains = [];
+    this.gainTimer = this.hurtV = this.lowV = this.cineC = this.decoC = this.penBar = this.dialogC = this.panelC = this.panelDef = this.hotTrash = this.hotDrag = this.invDrag = null;
+    ui.modal = null;
     this.mapId = this.scene.get('World')?.mapId || 'farm';
 
     // Lớp đêm & thời tiết nằm dưới cùng
     this.night = this.add.rectangle(0, 0, W, H, 0x0b1030, 1).setOrigin(0).setAlpha(0);
     this.weatherG = this.add.graphics();
-    this.drops = Array.from({ length: 110 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: 0.6 + Math.random() * 0.8 }));
+    this.drops = Array.from({ length: 280 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: Math.random() }));
+    this.flash = this.add.rectangle(0, 0, W, H, 0xe4ecff, 1).setOrigin(0).setAlpha(0); // chớp
+    this.boltIn = null;
 
     this.buildStatus();
     this.buildTopButtons();
@@ -55,10 +63,12 @@ export default class UIScene extends Phaser.Scene {
     this.input.on('pointerdown', () => this.fishing.active && this.fishing.press());
     this.buildTouchControls();
 
-    this.hintText = this.add.text(W / 2, H - SLOT - 44, '', textLight(this.isTouch ? 19 : 16, C.gold)).setOrigin(0.5);
-    this.toastText = this.add.text(W / 2, H - SLOT - 82, '', textLight(this.isTouch ? 21 : 19)).setOrigin(0.5, 1).setAlign('center').setAlpha(0).setDepth(400).setWordWrapWidth(W - 120); // luôn nổi trên bảng cửa hàng
-    this.keyHelp = this.add.text(W - 8, 54, 'Click: đi / làm việc  ·  WASD + Space\n1–9: chọn đồ  ·  I: túi đồ  ·  Esc: đóng', textLight(12)).setOrigin(1, 0).setAlign('right');
+    this.hintText = this.add.text(W / 2, H - SLOT - 44, '', { ...this.tagText(this.isTouch ? 17 : 15, '#ffdf94') }).setOrigin(0.5).setVisible(false);
+    this.toastText = this.add.text(W / 2, H - SLOT - 82, '', this.tagText(this.isTouch ? 18 : 17)).setOrigin(0.5, 1).setAlign('center').setAlpha(0).setDepth(400).setWordWrapWidth(W - 120); // luôn nổi trên bảng cửa hàng
+    this.keyHelp = this.add.text(W - 8, 54, 'WASD / click: đi  ·  Space: làm, đánh\nShift: né  ·  1–9: chọn đồ  ·  I: túi đồ', textLight(12)).setOrigin(1, 0).setAlign('right');
+    this.helpUntil = this.time.now + 25000;
     this.applyTouchMode();
+    this.time.delayedCall(25000, () => this.updateHelp());
     // Chạm màn hình thật → bật nút điều khiển (kể cả khi máy tự nhận là máy tính)
     this.input.on('pointerdown', (p) => {
       const touch = p.wasTouch || p.event?.pointerType === 'touch' || p.event?.type?.startsWith('touch');
@@ -76,13 +86,15 @@ export default class UIScene extends Phaser.Scene {
 
     this.setupKeys();
     this.input.mouse?.disableContextMenu();
-    ui.hitTest = (x, y) => !!ui.modal || this.uiRects.some((r) => r.contains(x, y)) || (this.isTouch && this.touchRects?.some((r) => r.contains(x, y))) || this.hotbarRect?.contains(x, y);
+    ui.hitTest = (x, y) => !!ui.modal || this.uiRects.some((r) => r.contains(x, y)) || !!this.touch.at(x, y) || this.hotbarRect?.contains(x, y);
 
-    const on = (ev, fn) => bus.on(ev, fn, this);
+    // Chỉ gỡ đúng bộ nghe của giao diện: removeAllListeners sẽ xoá luôn bộ cộng XP kỹ năng (skills.js)
+    const offs = [];
+    const on = (ev, fn) => (bus.on(ev, fn, this), offs.push(() => bus.off(ev, fn, this)));
     on('changed', this.refresh);
     on('toast', this.showToast);
-    on('hint', (h) => this.hintText.setText(h));
-    on('sfx', (name, volume, pitch) => this.audio?.sfx(name, volume, pitch));
+    on('hint', (h) => this.setHint(h));
+    on('sfx', (name, volume, pitch, pan) => this.audio?.sfx(name, volume, pitch, pan));
     on('dialog', this.openDialog);
     on('panel', this.openPanel);
     on('closePanel', () => this.closeModal());
@@ -104,8 +116,8 @@ export default class UIScene extends Phaser.Scene {
     // Đài radio trong nhà: đổi giai điệu
     on('radio', () => {
       const name = this.audio?.nextRadio();
-      if (state.muted) return this.showToast('Âm thanh đang tắt — bấm nút "Âm: tắt" trên góc để bật');
-      if (state.musicOff) return this.showToast('Nhạc đang tắt — vào Cài đặt (góc phải trên) để bật');
+      if (state.muted) return this.showToast('Âm thanh đang tắt — vào Cài đặt (góc phải trên) để bật');
+      if (state.musicVol === 0) return this.showToast('Nhạc đang tắt — vào Cài đặt (góc phải trên) để bật');
       this.showToast(name ? `Đài đang phát: ${name} ♪` : 'Đã tắt đài');
     });
     // Xong nhiệm vụ: không vướng bảng nào thì mở thư ngay (thư ghi phần thưởng), đang mở bảng thì chỉ báo ngắn
@@ -122,20 +134,11 @@ export default class UIScene extends Phaser.Scene {
     // Bị zombie cắn: viền màn hình loé đỏ
     on('hurtFlash', () => {
       if (!this.hurtV) {
-        const t = this.textures.exists('ui_hurtv') ? null : this.textures.createCanvas('ui_hurtv', 256, 144);
-        if (t) {
-          const ctx = t.getContext();
-          const g = ctx.createRadialGradient(128, 72, 40, 128, 72, 150);
-          g.addColorStop(0, 'rgba(160,0,0,0)');
-          g.addColorStop(1, 'rgba(170,10,10,0.95)');
-          ctx.fillStyle = g;
-          ctx.fillRect(0, 0, 256, 144);
-          t.refresh();
-        }
+        this.vignetteTex();
         this.hurtV = this.add.image(0, 0, 'ui_hurtv').setOrigin(0).setDisplaySize(this.W, this.H).setDepth(140).setAlpha(0);
       }
       this.tweens.killTweensOf(this.hurtV);
-      this.hurtV.setAlpha(0.85);
+      this.hurtV.setAlpha(0.6);
       this.tweens.add({ targets: this.hurtV, alpha: 0, duration: 520, ease: 'Quad.easeIn' });
     });
     on('cineText', (t, ms) => this.cineSay(t, ms));
@@ -152,10 +155,10 @@ export default class UIScene extends Phaser.Scene {
     });
     on('newDay', (notes) => {
       const s = season();
-      this.showToast([`${s.name} · Ngày ${state.day} · ${WEATHER[state.weather]}`, ...notes].join('\n'), 5000);
+      this.showToast([`${s.name} · Ngày ${state.day} · ${(WEATHER[state.weather] || WEATHER.sun).name}`, ...notes].join('\n'), 5000);
       if (state.mail?.length) this.time.delayedCall(1200, () => this.showMail());
     });
-    this.events.once('shutdown', () => bus.removeAllListeners());
+    this.events.once('shutdown', () => offs.forEach((f) => f()));
 
     this.sound.mute = !!state.muted;
     // Trình duyệt chỉ cho phát âm thanh sau lần chạm/click đầu tiên
@@ -177,10 +180,19 @@ export default class UIScene extends Phaser.Scene {
   // =========================================================
   //  Bảng trạng thái
   // =========================================================
-  // Kiểu HUD "gọn nhẹ trong suốt": viên thuốc đen mờ bo tròn, icon to, không khung dày
-  pillDraw(g, x, y, w, h, a = 0.48) {
-    g.fillStyle(0x0d0a0b, a).fillRoundedRect(x, y, w, h, h / 2);
-    g.lineStyle(1.5, 0xffffff, 0.16).strokeRoundedRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5, (h - 1.5) / 2);
+  // Tấm gỗ óc chó nhỏ, cùng bộ với thanh công cụ & các bảng (ui/theme.js plate)
+  pillDraw(g, x, y, w, h, a = 0.92) {
+    plate(g, x, y, w, h, a);
+  }
+
+  // Chữ nổi trên bản đồ có nền gỗ sẫm (gợi ý, thông báo) — đọc được trên mọi nền
+  tagText(size, color = '#ffeccb') {
+    return { fontFamily: FONT, fontSize: `${Math.round(size * 1.4)}px`, color, backgroundColor: '#33231fee', padding: { left: 14, right: 14, top: 6, bottom: 7 } };
+  }
+
+  setHint(h) {
+    this.hint = h;
+    this.hintText.setText(h || '').setVisible(!!h);
   }
 
   hudText(size, color = '#ffffff') {
@@ -237,12 +249,15 @@ export default class UIScene extends Phaser.Scene {
     const k = Phaser.Math.Clamp(v, 0, 1);
     const danger = low && k < 0.3;
     b.g.clear();
-    b.g.fillStyle(0xffffff, 0.14).fillRoundedRect(b.x, b.y, b.w, 8, 4);
+    b.g.fillStyle(0x1f1513, 1).fillRect(b.x - 2, b.y - 1, b.w + 4, 10);
     if (k > 0) {
-      const w = Math.max(8, b.w * k);
-      b.g.fillStyle(danger ? 0xff3b30 : b.color, 1).fillRoundedRect(b.x, b.y, w, 8, 4);
-      b.g.fillStyle(0xffffff, 0.28).fillRoundedRect(b.x + 2, b.y + 1, w - 4, 2, 1);
+      const w = Math.max(4, Math.round((b.w * k) / 2) * 2);
+      b.g.fillStyle(danger ? 0xff3b30 : b.color, 1).fillRect(b.x, b.y + 1, w, 6);
+      b.g.fillStyle(b.hi, 1).fillRect(b.x, b.y + 1, w, 2);
     }
+    // vạch chia 4 phần: liếc là biết còn bao nhiêu
+    b.g.fillStyle(0x1f1513, 0.55);
+    for (let i = 1; i < 4; i++) b.g.fillRect(b.x + Math.round((b.w * i) / 4), b.y + 1, 2, 6);
   }
 
   // Vẽ lại các viên rộng theo chữ (xu, nhiệm vụ)
@@ -253,7 +268,7 @@ export default class UIScene extends Phaser.Scene {
     this.pillDraw(g, X, y, cw, H);
     this.lvBadge.setX(X + cw + 16);
     const lw = this.lvBadge.width + 30;
-    this.pillDraw(g, X + cw + 6, y, lw, H, 0.36);
+    this.pillDraw(g, X + cw + 6, y, lw, H);
     this.chipRect.width = cw + 6 + lw;
     // Nhiệm vụ: cắt bớt tên dài cho vừa
     const full = this.questTitle.text;
@@ -272,7 +287,7 @@ export default class UIScene extends Phaser.Scene {
     const night = t >= 1200 || t < 360;
     this.clockText.setText(clockText().slice(0, 5));
     this.dateText.setX(this.clockText.x + this.clockText.width + 12);
-    this.skyIcon.setTexture(state.weather === 'rain' ? 'ic_rain' : state.weather === 'snow' ? 'ic_snow' : night ? 'ic_moon' : 'ic_sun');
+    this.skyIcon.setTexture(night && (state.weather === 'sun' || !WEATHER[state.weather]) ? 'ic_moon' : (WEATHER[state.weather] || WEATHER.sun).icon);
     let msg, col;
     if (night) (msg = 'Đêm · zombie đang tới'), (col = '#ff6b5a');
     else {
@@ -284,7 +299,7 @@ export default class UIScene extends Phaser.Scene {
     const MX = this.W / 2, w = this.nightText.width + 40;
     this.nightText.setX(MX + 10);
     this.nightIcon.setX(MX + 10 - this.nightText.width / 2 - 12).setTint(night ? 0xff8a7a : 0xffffff);
-    this.pillDraw(this.nightG.clear(), MX - w / 2 + 2, this.nightIcon.y - 11, w, 22, night ? 0.55 : 0.32);
+    this.pillDraw(this.nightG.clear(), MX - w / 2 + 2, this.nightIcon.y - 11, w, 22);
     const warn = night || 1200 - t <= 120;
     if (warn && this.nightPulse.paused) this.nightPulse.resume();
     if (!warn && !this.nightPulse.paused) {
@@ -408,68 +423,61 @@ export default class UIScene extends Phaser.Scene {
     const R = 21, cy = 8 + R, r = this.W - 8;
     const roundBtn = (x, icon, onClick) => {
       const c = this.add.container(x, cy);
-      const bg = this.add.circle(0, 0, R, 0x0d0a0b, 0.48).setStrokeStyle(1.5, 0xffffff, 0.16);
+      const bg = box(this, 'ui_wood', -R, -R, 2 * R, 2 * R);
       const ic = this.add.image(0, 0, icon).setScale(1.8);
       bg.setInteractive({ useHandCursor: true });
-      bg.on('pointerover', () => bg.setFillStyle(0x0d0a0b, 0.68)).on('pointerout', () => bg.setFillStyle(0x0d0a0b, 0.48));
+      bg.on('pointerover', () => bg.setTint(0xffd9a0)).on('pointerout', () => (bg.clearTint(), c.setScale(1)));
       bg.on('pointerdown', () => c.setScale(0.92)).on('pointerup', () => (c.setScale(1), onClick()));
       c.add([bg, ic]);
       this.uiRects.push(new Phaser.Geom.Rectangle(x - R, cy - R, 2 * R, 2 * R));
       return c;
     };
     this.menuBtn = roundBtn(r - R, 'ic_gear', () => this.toggleMenu());
-    this.bagBtn = roundBtn(r - 3 * R - 8, 'ic_bag', () => (this.toggleMenu(false), this.openInventory()));
+    this.bagBtn = roundBtn(r - 3 * R - 12, 'ic_bag', () => (this.toggleMenu(false), this.openInventory()));
+    // Điện thoại: ghi rõ tên nút
+    this.touchLabels = [[this.menuBtn, 'Cài đặt'], [this.bagBtn, 'Túi đồ']].map(([b, t]) => this.add.text(b.x, cy + R - 3, t, this.hudText(11)).setOrigin(0.5, 0).setDepth(2));
 
-    // Bảng cài đặt: khung mờ bo tròn, mỗi dòng là một viên bấm được
-    const MW = 180, IH = 32;
+    // Bảng cài đặt: cùng khung giấy với các bảng khác, có thanh chỉnh riêng nhạc / tiếng động
+    const MW = 250, IH = 34, pad = 24;
     const m = (this.menuC = this.add.container(0, 0).setDepth(320).setVisible(false));
-    const mg = this.add.graphics();
-    m.add(mg);
     const rows = [];
     const item = (onClick) => {
-      const i = rows.length;
-      const c = this.add.container(0, 0);
-      const hg = this.add.graphics();
-      const t = this.add.text(0, 0, '', this.hudText(14)).setOrigin(0.5);
-      const z = this.add.zone(0, 0, MW, IH).setInteractive({ useHandCursor: true });
-      const draw = (a) => hg.clear().fillStyle(0xffffff, a).fillRoundedRect(-MW / 2, -IH / 2, MW, IH, IH / 2);
-      draw(0.08);
-      z.on('pointerover', () => draw(0.18)).on('pointerout', () => draw(0.08)).on('pointerup', () => onClick());
-      c.add([hg, t, z]);
-      c.label = t;
+      const c = this.button(0, 0, '', onClick, MW, 0x6b4a4a, IH);
       rows.push(c);
-      m.add(c);
       return c;
     };
-    const soundLabel = () => (state.muted ? 'Âm thanh: tắt' : state.musicOff ? 'Nhạc: tắt' : 'Âm thanh: bật');
-    this.touchBtn = item(() => {
-      state.touchPref = !this.isTouch;
-      this.applyTouchMode(state.touchPref);
-      save();
-    });
-    // Âm: bật → Nhạc: tắt (chỉ còn tiếng) → Âm: tắt
+    const slider = (label, get, set) => {
+      const c = this.add.container(0, 0);
+      const g = this.add.graphics();
+      const N = 10, bx = -30, bw = 104;
+      const draw = () => {
+        g.clear().fillStyle(0x33231f, 1).fillRect(bx - 2, -8, bw + 4, 16);
+        const n = Math.round(get() * N);
+        for (let i = 0; i < N; i++) g.fillStyle(i < n ? 0xd99a3c : 0x6d4a3a, 1).fillRect(bx + 2 + i * 10, -5, 8, 10);
+      };
+      const step = (d) => (set(Phaser.Math.Clamp(Math.round(get() * N + d) / N, 0, 1)), draw(), this.audio?.applyMusicVol(120), this.audio?.tick(), sfx('click', 0.6), save());
+      c.add([this.add.text(-MW / 2 + 2, 0, label, text(14)).setOrigin(0, 0.5), g, this.button(bx - 20, 0, '−', () => step(-1), 30, 0x46607a, 30), this.button(bx + bw + 22, 0, '+', () => step(1), 30, 0x46607a, 30)]);
+      draw();
+      rows.push(c);
+    };
+    if (state.musicOff) (state.musicVol = 0), delete state.musicOff; // save cũ: "Nhạc: tắt"
+    this.sound.volume = 0.8;
+    slider('Nhạc', () => state.musicVol ?? 0.7, (v) => (state.musicVol = v));
+    slider('Tiếng', () => state.sfxVol ?? 0.8, (v) => (state.sfxVol = v));
+    const soundLabel = () => `Âm thanh: ${state.muted ? 'tắt' : 'bật'}`;
     this.muteBtn = item(() => {
-      if (state.muted) state.muted = state.musicOff = false;
-      else if (state.musicOff) state.muted = true;
-      else state.musicOff = true;
+      state.muted = !state.muted;
       this.sound.mute = state.muted;
       this.muteBtn.label.setText(soundLabel());
       this.audio?.tick();
       save();
     });
     this.muteBtn.label.setText(soundLabel());
-    // Âm lượng chung: Vừa → Nhỏ → To (mặc định Vừa)
-    const VOLS = [['Vừa', 0.7], ['Nhỏ', 0.4], ['To', 1]];
-    const volIdx = () => Math.max(0, VOLS.findIndex(([n]) => n === (state.volume || 'Vừa')));
-    const volBtn = item(() => {
-      state.volume = VOLS[(volIdx() + 1) % VOLS.length][0];
-      this.sound.volume = VOLS[volIdx()][1];
-      volBtn.label.setText(`Âm lượng: ${state.volume}`);
-      this.audio?.sfx('click', 0.6);
+    this.touchBtn = item(() => {
+      state.touchPref = !this.isTouch;
+      this.applyTouchMode(state.touchPref);
       save();
     });
-    this.sound.volume = VOLS[volIdx()][1];
-    volBtn.label.setText(`Âm lượng: ${VOLS[volIdx()][0]}`);
     // Tự đổi dụng cụ khi tới gần cây / đá
     const autoLabel = () => `Tự đổi dụng cụ: ${state.autoTool === false ? 'tắt' : 'bật'}`;
     const autoBtn = item(() => {
@@ -484,10 +492,11 @@ export default class UIScene extends Phaser.Scene {
         this.scale.startFullscreen();
         screen.orientation?.lock?.('landscape').catch(() => {});
       }).label.setText('Toàn màn hình');
-    const pad = 8, mh = rows.length * (IH + 6) - 6 + 2 * pad;
+    item(() => (save(), window.location.reload())).label.setText('Về màn tựa');
+    const mh = rows.length * (IH + 6) - 6 + 2 * pad;
     const mx = r - MW - 2 * pad, my = cy + R + 6;
-    mg.fillStyle(0x0d0a0b, 0.62).fillRoundedRect(mx, my, MW + 2 * pad, mh, 16);
-    mg.lineStyle(1.5, 0xffffff, 0.16).strokeRoundedRect(mx + 0.75, my + 0.75, MW + 2 * pad - 1.5, mh - 1.5, 16);
+    m.add(box(this, 'ui_frame', mx, my, MW + 2 * pad, mh));
+    m.add(rows);
     rows.forEach((c, i) => c.setPosition(mx + pad + MW / 2, my + pad + IH / 2 + i * (IH + 6)));
     this.menuRect = new Phaser.Geom.Rectangle(mx, my, MW + 2 * pad, mh);
     // Chạm ra ngoài thì đóng bảng
@@ -568,7 +577,11 @@ export default class UIScene extends Phaser.Scene {
     this.menuC.setVisible(open);
     this.uiRects = this.uiRects.filter((r) => r !== this.menuRect);
     if (open) this.uiRects.push(this.menuRect);
-    this.keyHelp?.setVisible(!open && !this.isTouch && !ui.deco);
+    this.updateHelp();
+  }
+
+  updateHelp() {
+    this.keyHelp?.setVisible(this.time.now < this.helpUntil && !this.menuC?.visible && !this.leaveBtn?.visible && !this.isTouch && !ui.deco && !ui.cine);
   }
 
   updateLeaveBtn() {
@@ -580,6 +593,7 @@ export default class UIScene extends Phaser.Scene {
     this.uiRects = this.uiRects.filter((r) => r !== this.leaveRect && r !== this.decoRectBtn);
     if (on) this.uiRects.push(this.leaveRect);
     if (home) this.uiRects.push(this.decoRectBtn);
+    this.updateHelp();
   }
 
   // =========================================================
@@ -681,28 +695,30 @@ export default class UIScene extends Phaser.Scene {
     const x0 = (this.W - totalW) / 2;
     const y = this.H - SLOT - 12;
     this.hotbarRect = new Phaser.Geom.Rectangle(x0 - 8, y - 8, totalW + 16, SLOT + 16);
-    this.hotbar.add(box(this, 'ui_wood', this.hotbarRect.x - 4, this.hotbarRect.y - 4, this.hotbarRect.width + 8, this.hotbarRect.height + 8));
+    this.hotbar.add(box(this, 'ui_hbar', this.hotbarRect.x - 4, this.hotbarRect.y - 4, this.hotbarRect.width + 8, this.hotbarRect.height + 8, 8));
     items.forEach((it, i) => {
       const x = x0 + i * (SLOT + GAP);
-      const bg = box(this, 'ui_slot', x, y, SLOT, SLOT, 2).setInteractive({ useHandCursor: true });
+      const bg = box(this, 'ui_hslot', x, y, SLOT, SLOT, 2).setInteractive({ useHandCursor: true });
       bg.on('pointerdown', (p) => {
         this.selectSlot(i);
         // giữ & kéo lên để bỏ đồ (thùng rác hiện ra phía trên thanh công cụ)
         this.hotDrag = { it, sx: p.x, sy: p.y };
       });
-      const sel = box(this, 'ui_sel', x - 3, y - 3, SLOT + 6, SLOT + 6, 3).setVisible(false);
-      const icon = this.add.image(x + SLOT / 2, y + SLOT / 2 - 2, it.tex, it.frame).setScale(2.6);
-      const num = this.add.text(x + 5, y + 1, this.isTouch ? '' : `${(i + 1) % 10}`, text(11, '#cfcfe0'));
+      // ô đang chọn: viền than hồng + ánh lửa trong lòng ô
+      const glow = this.add.image(x + SLOT / 2, y + SLOT / 2, 'fx_glow').setDisplaySize(SLOT + 6, SLOT + 6).setTint(0xff9a4a).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.55).setVisible(false);
+      const sel = box(this, 'ui_hsel', x - 3, y - 3, SLOT + 6, SLOT + 6, 2).setVisible(false);
+      const icon = this.fitIcon(x + SLOT / 2, y + SLOT / 2, it.tex, it.frame, 44);
+      const num = this.add.text(x + 5, y + 1, this.isTouch || i > 9 ? '' : `${(i + 1) % 10}`, textLight(11, '#c8b49a'));
       const cnt = this.add.text(x + SLOT - 4, y + SLOT, '', textLight(13)).setOrigin(1, 1);
-      this.hotbar.add([bg, sel, icon, num, cnt]);
-      const slot = { it, bg, sel, cnt };
+      this.hotbar.add([bg, glow, sel, icon, num, cnt]);
+      const slot = { it, bg, sel, glow, cnt };
       if (it.tool) {
-        slot.lvText = this.add.text(x + SLOT - 4, y + 1, it.lv > 1 ? `Lv${it.lv}` : '', text(11, '#ffd34d')).setOrigin(1, 0);
+        slot.lvText = this.add.text(x + SLOT - 4, y + 1, it.lv > 1 ? `Lv${it.lv}` : '', textLight(11, '#ffd34d')).setOrigin(1, 0);
         this.hotbar.add(slot.lvText);
       }
       if (it.tool === 'can') {
         slot.waterBg = this.add.rectangle(x + 6, y + SLOT - 7, SLOT - 12, 4, 0x000000, 0.6).setOrigin(0, 0.5);
-        slot.water = this.add.rectangle(x + 6, y + SLOT - 7, SLOT - 12, 4, 0x6c81a1).setOrigin(0, 0.5);
+        slot.water = this.add.rectangle(x + 6, y + SLOT - 7, SLOT - 12, 4, 0x6fa6c8).setOrigin(0, 0.5);
         this.hotbar.add([slot.waterBg, slot.water]);
       }
       this.slots.push(slot);
@@ -715,6 +731,12 @@ export default class UIScene extends Phaser.Scene {
     state.sel = s.it.key;
     sfx('click', 0.25);
     changed();
+    // Tên món vừa chọn hiện chốc lát (khi không có gợi ý việc nào khác)
+    if (!this.hint) {
+      this.hintText.setText(s.it.name).setVisible(true);
+      this.nameEv?.remove();
+      this.nameEv = this.time.delayedCall(1300, () => this.setHint(this.hint));
+    }
   }
 
   // =========================================================
@@ -724,13 +746,10 @@ export default class UIScene extends Phaser.Scene {
   applyTouchMode(on = this.isTouch) {
     const changedMode = on !== this.isTouch;
     this.isTouch = on;
-    this.touchUI?.forEach((o) => o.setVisible(on && !ui.deco));
-    this.keyHelp?.setVisible(!on && !ui.deco);
+    this.touchLabels?.forEach((o) => o.setVisible(on));
+    this.updateHelp();
     this.touchBtn?.label.setText(on ? 'Nút ĐK: bật' : 'Nút ĐK: tắt');
-    if (!on && this.joy) {
-      this.joy.id = null;
-      ui.joy = { x: 0, y: 0 };
-    }
+    if (!on) this.touch?.release();
     if (changedMode && this.slots) {
       this.buildHotbar();
       this.refresh();
@@ -738,47 +757,7 @@ export default class UIScene extends Phaser.Scene {
   }
 
   buildTouchControls() {
-    const before = this.children.list.length;
-    const R = 58;
-    const joy = (this.joy = { x: 112, y: this.H - 158, id: null });
-    this.add.circle(joy.x, joy.y, R, 0x000000, 0.28).setStrokeStyle(3, 0xffffff, 0.55);
-    this.joyThumb = this.add.circle(joy.x, joy.y, 26, 0xffffff, 0.6);
-    this.touchRects = [new Phaser.Geom.Rectangle(joy.x - R - 40, joy.y - R - 40, 2 * R + 80, 2 * R + 80)];
-
-    const act = (this.actBtn = { x: this.W - 104, y: this.H - 158, r: 48 });
-    this.actCircle = this.add.circle(act.x, act.y, act.r, 0xf4b467, 0.85).setStrokeStyle(3, 0x2b1d14);
-    this.actIcon = this.add.image(act.x, act.y - 6, 'tool_hoe').setScale(2.2);
-    this.add.text(act.x, act.y + 30, 'Làm', text(13)).setOrigin(0.5);
-    this.touchRects.push(new Phaser.Geom.Rectangle(act.x - act.r - 24, act.y - act.r - 24, 2 * act.r + 48, 2 * act.r + 48));
-    this.touchUI = this.children.list.slice(before);
-
-    const dist = (p, c) => Phaser.Math.Distance.Between(p.x, p.y, c.x, c.y);
-    const move = (p) => {
-      let dx = p.x - joy.x, dy = p.y - joy.y;
-      const len = Math.hypot(dx, dy);
-      if (len > R) (dx *= R / len), (dy *= R / len);
-      this.joyThumb.setPosition(joy.x + dx, joy.y + dy);
-      ui.joy = len < 12 ? { x: 0, y: 0 } : { x: dx / R, y: dy / R };
-    };
-    const release = () => {
-      joy.id = null;
-      ui.joy = { x: 0, y: 0 };
-      this.joyThumb.setPosition(joy.x, joy.y);
-    };
-    this.input.on('pointerdown', (p) => {
-      if (!this.isTouch || (ui.modal && ui.modal !== 'fish')) return;
-      if (dist(p, joy) < R + 40 && !ui.modal) {
-        joy.id = p.id;
-        move(p);
-      } else if (dist(p, act) < act.r + 24) {
-        this.actCircle.setScale(0.9);
-        this.time.delayedCall(120, () => this.actCircle.setScale(1));
-        bus.emit('action');
-      }
-    });
-    this.input.on('pointermove', (p) => p.id === joy.id && move(p));
-    this.input.on('pointerup', (p) => p.id === joy.id && release());
-    this.events.on('update', () => ui.modal && joy.id !== null && release());
+    this.touch = new TouchControls(this);
   }
 
   // =========================================================
@@ -804,12 +783,11 @@ export default class UIScene extends Phaser.Scene {
 
     if (this.decoC) this.buildDecoBar();
     selected();
-    const cur = hotbarItems().find((i) => i.key === state.sel);
-    if (this.actIcon && cur) this.actIcon.setTexture(cur.tex, cur.frame);
     if (hotbarItems().map((i) => i.key + (i.lv || '')).join('|') !== this.hotbarSig) this.buildHotbar();
     for (const sl of this.slots) {
       const on = sl.it.key === state.sel;
       sl.sel.setVisible(on);
+      sl.glow.setVisible(on);
       if (sl.it.item) sl.cnt.setText(count(sl.it.item));
       if (sl.water) sl.water.width = (SLOT - 12) * Math.min(1, state.water / waterCap());
       if (sl.lvText) sl.lvText.setText(sl.it.lv > 1 ? `Lv${sl.it.lv}` : '');
@@ -822,7 +800,7 @@ export default class UIScene extends Phaser.Scene {
   showToast(msg, duration = 2000) {
     this.tweens.killTweensOf(this.toastText);
     // Đang mở hộp thoại / bảng: hiện ở phía trên (dưới thanh thông tin) để không đè lên nội dung
-    if (ui.modal) this.toastText.setOrigin(0.5, 0).setPosition(this.W / 2, 176);
+    if (ui.modal) this.toastText.setOrigin(0.5, 0).setPosition(this.W / 2, 4);
     else if (ui.deco) this.toastText.setOrigin(0.5, 0).setPosition(this.W / 2, 8); // trang trí: trên cùng, không đè thanh đồ
     else this.toastText.setOrigin(0.5, 1).setPosition(this.W / 2, this.H - SLOT - 82);
     this.toastText.setText(msg).setAlpha(1);
@@ -887,30 +865,77 @@ export default class UIScene extends Phaser.Scene {
     const a = t < 17 * 60 ? 0 : t < 19 * 60 ? ((t - 17 * 60) / 120) * 0.25 : t < 21 * 60 ? 0.25 + ((t - 19 * 60) / 120) * 0.25 : 0.55;
     this.night.setAlpha(this.registry.get('skyFx') ? 0 : a); // có màu trời (WebGL) thì không cần lớp tối
     this.drawWeather(delta);
+    this.touch.update(time);
+    this.lowHpFx(time);
     this.fishing?.update(delta);
   }
 
+  // Sắp chết: viền đỏ đập theo nhịp tim + tiếng tim
+  lowHpFx(time) {
+    const k = state.hp / maxHp();
+    const on = k > 0 && k < 0.3 && !ui.transition && !ui.cine;
+    if (on && !this.lowV && this.vignetteTex()) this.lowV = this.add.image(0, 0, 'ui_hurtv').setOrigin(0).setDisplaySize(this.W, this.H).setDepth(1);
+    this.lowV?.setVisible(on);
+    if (!on) return;
+    const beat = Math.max(0, Math.sin(time / 170)) ** 3;
+    this.lowV.setAlpha(0.22 + 0.25 * beat);
+    if (time > (this.nextBeat || 0) && !ui.modal) (this.nextBeat = time + 1070), sfx('heart', 0.5);
+  }
+
+  vignetteTex() {
+    if (this.textures.exists('ui_hurtv')) return true;
+    const t = this.textures.createCanvas('ui_hurtv', 256, 144), ctx = t.getContext();
+    const g = ctx.createRadialGradient(128, 72, 74, 128, 72, 150);
+    g.addColorStop(0, 'rgba(160,0,0,0)');
+    g.addColorStop(1, 'rgba(170,10,10,0.95)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 144);
+    t.refresh();
+    return true;
+  }
+
+  // Mưa / tuyết rơi trước ống kính: hạt gần to, nhanh, rõ; hạt xa nhỏ, chậm, mờ. Nghiêng theo gió.
   drawWeather(delta) {
     const g = this.weatherG.clear();
-    if (state.weather === 'sun' || ui.transition || ['home', 'mine', 'shop', 'npchome'].includes(this.mapId)) return;
-    const snow = state.weather === 'snow';
-    const k = delta / 16;
-    if (snow) g.fillStyle(0xffffff, 0.85);
-    else g.lineStyle(2, 0xbfe3ff, 0.45);
-    for (const d of this.drops) {
-      if (snow) {
-        d.y += 1.2 * d.s * k;
-        d.x += Math.sin((d.y + d.s * 100) / 30) * 0.5 * k;
-        g.fillRect(d.x, d.y, 3 * d.s, 3 * d.s);
+    const L = weatherNow();
+    if (L.storm) this.lightning(delta, L);
+    if ((!L.rain && !L.snow) || ui.transition || !OUTSIDE.has(this.mapId)) return;
+    const k = Math.min(delta, 50) / 16;
+    const gust = this.scene.get('World')?.fx?.gust ?? L.wind;
+    const n = Math.round(this.drops.length * (this.isTouch ? 0.65 : 1) * (L.snow ? 0.6 : 1) * (0.3 + 0.7 * L.k));
+    for (let i = 0; i < n; i++) {
+      const d = this.drops[i];
+      const z = d.s; // 0 xa … 1 gần
+      if (L.snow) {
+        const r = z < 0.45 ? 2 : z < 0.85 ? 3 : 5;
+        d.y += (0.7 + 1.3 * z) * k;
+        d.x += (gust * (0.6 + 1.6 * z) + Math.sin(d.y / 34 + i) * 0.5) * k;
+        g.fillStyle(0xffffff, 0.45 + 0.45 * z).fillRect(d.x, d.y, r, r);
       } else {
-        d.y += 12 * d.s * k;
-        d.x -= 2.5 * k;
-        g.lineBetween(d.x, d.y, d.x - 3, d.y + 10);
+        const vy = 11 + 12 * z, vx = gust * (1.4 + 2.4 * z), len = 1 + 0.6 * z;
+        d.y += vy * k;
+        d.x += vx * k;
+        g.lineStyle(z > 0.6 ? 2 : 1, 0xcfe6fb, 0.24 + 0.34 * z).lineBetween(d.x, d.y, d.x + vx * len, d.y + vy * len);
       }
-      if (d.y > this.H) d.y -= this.H + 10;
-      if (d.x < -10) d.x += this.W + 10;
-      if (d.x > this.W + 10) d.x -= this.W + 10;
+      if (d.y > this.H) (d.y = -30 * Math.random() - 10), (d.x = Math.random() * (this.W + 80) - 80);
+      if (d.x > this.W + 10) d.x -= this.W + 40;
     }
+  }
+
+  // Mưa giông: chớp nhẹ hai nhịp (không chói), sấm tới sau vài giây. Trong nhà chỉ nghe sấm vọng.
+  lightning(delta, L) {
+    if (ui.transition || this.mapId === 'mine') return;
+    this.boltIn = (this.boltIn ?? 5000 + Math.random() * 9000) - delta;
+    if (this.boltIn > 0 || L.rain < 0.5) return;
+    this.boltIn = 16000 + Math.random() * 26000;
+    const out = OUTSIDE.has(this.mapId);
+    if (out) {
+      this.flash.setAlpha(0);
+      this.tweens.chain({ targets: this.flash, tweens: [
+        { alpha: 0.2, duration: 70 }, { alpha: 0.05, duration: 160 }, { alpha: 0.26, duration: 80 }, { alpha: 0, duration: 650, ease: 'Quad.easeOut' },
+      ] });
+    }
+    this.time.delayedCall(700 + Math.random() * 1900, () => sfx('thunder', out ? 0.7 : 0.3));
   }
 
   // =========================================================
@@ -940,7 +965,7 @@ export default class UIScene extends Phaser.Scene {
     if (!disabled) {
       bg.setInteractive({ useHandCursor: true });
       bg.on('pointerover', () => bg.setTint(0xfff0d0)).on('pointerout', () => bg.clearTint()).on('pointerup', () => onClick());
-      bg.on('pointerdown', () => (t.y = 1));
+      bg.on('pointerdown', () => ((t.y = 1), bg.setTint(0xd8c0a8))).on('pointerout', () => (t.y = -1));
     }
     b.add([bg, t]);
     b.label = t;
@@ -949,15 +974,19 @@ export default class UIScene extends Phaser.Scene {
 
   // Đặt icon vừa khung size×size
   fitIcon(x, y, tex, frame, size = 44) {
-    const img = this.add.image(x, y, tex, frame);
-    img.setScale(Math.min(size / img.width, size / img.height, 3));
+    const img = this.add.image(x, y, ...hiIcon(this, tex, frame));
+    // icon nét 48px: ô đủ chỗ thì hiện đúng 1:1
+    img.setScale(img.texture.key === 'items24' ? (size >= 38 ? 1 : size / 48) : Math.min(size / img.width, size / img.height, 3));
     return img;
   }
 
   // Mở khung mới: đặt ngay. Đóng: đợi hết frame để cú chạm không lọt xuống bản đồ
   setModal(m) {
     const tok = (this.modalTok = (this.modalTok || 0) + 1);
-    if (m) ui.modal = m;
+    if (m) {
+      ui.modal = m;
+      if (this.toastText?.alpha > 0) this.toastText.setOrigin(0.5, 0).setPosition(this.W / 2, 4); // thông báo đang hiện: dời lên mép trên, không che bảng
+    }
     else this.time.delayedCall(0, () => tok === this.modalTok && (ui.modal = null));
   }
 
@@ -971,7 +1000,7 @@ export default class UIScene extends Phaser.Scene {
   }
 
   modalBg(c) {
-    const shade = this.add.rectangle(0, 0, this.W, this.H, 0x000000, 0.45).setOrigin(0).setInteractive();
+    const shade = this.add.rectangle(0, 0, this.W, this.H, 0x120b0a, 0.62).setOrigin(0).setInteractive();
     c.add(shade);
   }
 
@@ -998,18 +1027,34 @@ export default class UIScene extends Phaser.Scene {
     this.setModal('dialog');
     const c = (this.dialogC = this.add.container(0, 0).setDepth(200));
     this.modalBg(c);
-    const x = 40, w = this.W - 80, h = 180, y = this.H - h - 20;
+    const w = Math.min(880, this.W - 80), x = (this.W - w) / 2;
+    const body = this.add.text(x + 150, 0, msg, { ...text(17), lineSpacing: 2, wordWrap: { width: w - 184 } });
+    const h = Math.max(186, body.height + 96), y = this.H - h - 18;
+    body.setY(y + 32);
     c.add(box(this, 'ui_frame', x, y, w, h));
-    c.add(box(this, 'ui_slot', x + 20, y + 20, 104, 104, 2));
-    c.add(this.fitIcon(x + 72, y + 72, face, undefined, 96));
-    c.add(this.add.text(x + 144, y + 14, name, text(19, '#ffd34d')));
-    c.add(this.add.text(x + 144, y + 44, msg, { ...text(17), wordWrap: { width: w - 170 } }));
-    let bx = x + w - 16;
+    c.add(box(this, 'ui_slot', x + 28, y + 30, 104, 104, 2));
+    c.add(this.fitIcon(x + 80, y + 82, face, undefined, 90));
+    // Bảng tên gắn trên mép khung
+    const nm = this.add.text(x + 166, y + 3, name, { ...textLight(17, C.gold), strokeThickness: 0 }).setOrigin(0, 0.5);
+    c.add([box(this, 'ui_wood', x + 146, y - 17, nm.width + 40, 40), nm, body]);
+    // Chữ hiện dần kèm giọng "lí nhí"; chạm nền để hiện hết
+    const full = body.text, wrapped = body.getWrappedText(full).join('\n');
+    let shown = 0;
+    const type = this.time.addEvent({ delay: 18, loop: true, callback: () => {
+      if (!body.active) return type.remove();
+      shown = Math.min(wrapped.length, shown + 2);
+      body.setText(wrapped.slice(0, shown));
+      if (shown % 6 === 0) sfx('talk', 0.35);
+      if (shown >= wrapped.length) type.remove();
+    } });
+    body.setText('');
+    c.list[0].on('pointerup', () => (shown = wrapped.length - 1));
+    let bx = x + w - 28;
     [...choices].reverse().forEach((ch) => {
       const bw = Math.max(110, ch.label.length * 9 + 24);
       bx -= bw;
       c.add(
-        this.button(bx + bw / 2, y + h - 30, ch.label, () => {
+        this.button(bx + bw / 2, y + h - 42, ch.label, () => {
           sfx(ch.onClick ? 'click' : 'cancel', 0.3);
           this.closeModal();
           if (ch.onClick) this.time.delayedCall(10, ch.onClick);
@@ -1029,6 +1074,7 @@ export default class UIScene extends Phaser.Scene {
     this.panelPage = 0;
     this.setModal('panel');
     this.renderPanel();
+    this.popIn(this.panelC);
   }
 
   renderPanel() {
@@ -1052,17 +1098,17 @@ export default class UIScene extends Phaser.Scene {
     const pages = Math.max(1, Math.ceil(all.length / per));
     this.panelPage = Math.min(this.panelPage || 0, pages - 1);
     const rows = all.slice(this.panelPage * per, this.panelPage * per + per);
-    const w = 720, h = 80 + Math.min(all.length, per) * rowH + 60;
+    const w = 740, h = 86 + Math.min(all.length, per) * rowH + 66;
     const x = (this.W - w) / 2, y = Math.max(10, (this.H - h) / 2);
     const c = (this.panelC = this.add.container(0, 0).setDepth(200));
     this.modalBg(c);
     c.add(box(this, 'ui_frame', x, y, w, h));
-    if (def.face) c.add(this.fitIcon(x + 40, y + 36, def.face, undefined, 46));
-    c.add(this.add.text(x + (def.face ? 74 : 24), y + 22, def.title, text(22, '#ffd34d')));
-    this.coinTag(c, x + w - 20, y + 38);
-    this.addRows(c, rows, x, y + 72, w, rowH);
-    c.add(this.button(x + w / 2, y + h - 32, 'Đóng', () => this.closeModal(), 140, 0x6b4a4a));
-    this.addPager(c, x, y + h - 32, w, this.panelPage, pages, (pg) => {
+    if (def.face) c.add(this.fitIcon(x + 48, y + 44, def.face, undefined, 46));
+    c.add(this.add.text(x + (def.face ? 80 : 30), y + 26, def.title, text(22, '#ffd34d')));
+    this.coinTag(c, x + w - 30, y + 44);
+    this.addRows(c, rows, x + 8, y + 76, w - 16, rowH);
+    c.add(this.button(x + w / 2, y + h - 40, 'Đóng', () => this.closeModal(), 140, 0x6b4a4a));
+    this.addPager(c, x + 12, y + h - 40, w - 24, this.panelPage, pages, (pg) => {
       this.panelPage = pg;
       this.renderPanel();
     });
@@ -1089,7 +1135,10 @@ export default class UIScene extends Phaser.Scene {
       const tx = r.icon ? x + 76 : x + 28;
       if (r.icon) c.add(this.fitIcon(x + 44, ry + (rowH - 6) / 2, r.icon.tex, r.icon.frame, 42));
       c.add(this.add.text(tx, ry + 6, r.name, text(17)));
-      c.add(this.add.text(tx, ry + 28, r.desc || '', { ...text(13, '#cfcfe0'), lineSpacing: -2, wordWrap: { width: w - (tx - x) - 24 - r.buttons.length * 90 } }));
+      const d = this.add.text(tx, ry + 28, r.desc || '', { ...text(13, '#cfcfe0'), lineSpacing: -2, wordWrap: { width: w - (tx - x) - 24 - r.buttons.length * 90 } });
+      // Mô tả dài: thu chữ lại cho nằm gọn trong thẻ thay vì tràn ra ngoài
+      for (let fs = 17; d.height > rowH - 32 && fs >= 14; fs--) d.setFontSize(fs).setLineSpacing(-5);
+      c.add(d);
       let bx = x + w - 24;
       [...r.buttons].reverse().forEach((b) => {
         bx -= 84;
@@ -1109,12 +1158,13 @@ export default class UIScene extends Phaser.Scene {
     this.menuTab = tab;
     this.invInfo = 'Chạm vào món đồ để xem thông tin (món dùng được sẽ được chọn luôn)';
     this.renderInventory();
+    this.popIn(this.panelC);
   }
 
   // Menu nhiều tab: Túi đồ · Kỹ năng · Quan hệ · Lịch
   renderInventory() {
     this.panelC?.destroy();
-    const w = 760, h = this.H - 20;
+    const w = 780, h = this.H - 20;
     const x = (this.W - w) / 2, y = 10;
     const c = (this.panelC = this.add.container(0, 0).setDepth(200));
     this.modalBg(c);
@@ -1123,51 +1173,49 @@ export default class UIScene extends Phaser.Scene {
     const tabs = [['inv', 'Túi đồ'], ['skills', 'Kỹ năng'], ['social', 'Quan hệ'], ['cal', 'Lịch'], ['book', nClaim ? `Sưu tập (${nClaim})` : 'Sưu tập']];
     tabs.forEach(([id, label], i) => {
       const on = this.menuTab === id;
-      c.add(this.button(x + 70 + i * 120, y + 32, label, () => ((this.menuTab = id), sfx('click', 0.25), this.renderInventory()), 114, on ? 0xb07a2f : id === 'book' && nClaim ? 0x3f7a3a : 0x45455a, 38));
+      c.add(this.button(x + 82 + i * 118, y + 40, label, () => ((this.menuTab = id), sfx('click', 0.25), this.renderInventory()), 114, on ? 0xb07a2f : id === 'book' && nClaim ? 0x3f7a3a : 0x45455a, 38));
     });
-    this.coinTag(c, x + w - 20, y + 26);
-    const body = { x, y: y + 64, w, h: h - 64 - 56 };
+    this.coinTag(c, x + w - 30, y + 32);
+    const body = { x: x + 10, y: y + 70, w: w - 20, h: h - 70 - 66 };
     ({ inv: () => this.tabInventory(c, body), skills: () => this.tabSkills(c, body), social: () => this.tabSocial(c, body), cal: () => this.tabCalendar(c, body), book: () => this.tabBook(c, body) })[this.menuTab]();
-    c.add(this.button(x + w / 2 - (this.menuTab === 'inv' ? 80 : 0), y + h - 30, 'Đóng', () => this.closeModal(), 140, 0x6b4a4a));
-    if (this.menuTab === 'inv')
-      c.add(this.button(x + w / 2 + 80, y + h - 30, 'Chơi lại', () => window.confirm('Xoá dữ liệu và chơi lại từ đầu?') && resetGame(), 140, 0x8a3b3b));
+    c.add(this.button(x + w / 2, y + h - 40, 'Đóng', () => this.closeModal(), 140, 0x6b4a4a));
   }
 
   tabInventory(c, { x, y, w, h }) {
     const ids = Object.keys(state.inv).filter((id) => count(id) > 0 && ITEMS[id]);
-    c.add(this.add.text(x + w - 20, y - 12, `Túi: ${bagSlots()}/${state.bagSize || BAG_START} ô`, text(14, bagSlots() >= (state.bagSize || BAG_START) ? '#ffb070' : '#cfcfe0')).setOrigin(1, 0.5));
-    const cols = 12, cell = 56, gridRows = Math.max(1, Math.min(4, Math.ceil(ids.length / cols)));
+    c.add(this.add.text(x + w - 20, y - 14, `Túi: ${bagSlots()}/${state.bagSize || BAG_START} ô`, text(14, bagSlots() >= (state.bagSize || BAG_START) ? '#ffb070' : '#cfcfe0')).setOrigin(1, 0.5));
+    const cols = 12, cell = 56, slotsN = Math.min(cols * 4, Math.max(ids.length, state.bagSize || BAG_START)), gridRows = Math.ceil(slotsN / cols);
     const gx = x + (w - cols * cell) / 2, gy = y;
-    if (!ids.length) c.add(this.add.text(x + w / 2, gy + 24, 'Túi trống', text(16, '#cfcfe0')).setOrigin(0.5));
+    for (let i = ids.length; i < slotsN; i++) c.add(box(this, 'ui_slot', gx + (i % cols) * cell + 2, gy + Math.floor(i / cols) * cell + 2, cell - 4, cell - 4, 2).setAlpha(0.55));
     ids.slice(0, cols * 4).forEach((id, i) => {
       const cx = gx + (i % cols) * cell, cy = gy + Math.floor(i / cols) * cell;
       const it = ITEMS[id];
       const usable = it.seed || it.place || it.home || it.eat || it.weapon || it.heal;
       const on = state.sel === `item:${id}`;
       const bg = box(this, 'ui_slot', cx + 2, cy + 2, cell - 4, cell - 4, 2).setInteractive({ useHandCursor: true });
-      if (on) c.add(box(this, 'ui_sel', cx - 1, cy - 1, cell + 2, cell + 2, 3));
       // Giữ & kéo ô đồ vào thùng rác để bỏ
       bg.on('pointerdown', (p) => (this.invDrag = { id, sx: p.x, sy: p.y, ghost: null }));
       bg.on('pointerup', () => {
         if (this.invDrag?.ghost || this.time.now - (this.invDropAt || 0) < 80) return; // vừa kéo thả, không tính là bấm chọn
         if (usable) state.sel = `item:${id}`;
-        const use = it.weapon ? 'vũ khí — cầm lên rồi bấm Làm / Space để đánh' : it.heal ? `chữa +${it.heal} máu` : it.eat ? `ăn: +${it.eat.e} no${it.eat.h ? `, +${it.eat.h} máu` : ''}` : it.seed ? 'gieo vào đất đã cuốc' : it.place ? 'đặt trên nông trại' : it.home ? 'đặt trong nhà' : '';
+        const use = it.weapon ? 'vũ khí — bấm nút Đánh (máy tính: Space)' : it.heal ? `chữa +${it.heal} máu` : it.eat ? `ăn: +${it.eat.e} no${it.eat.h ? `, +${it.eat.h} máu` : ''}` : it.seed ? 'gieo vào đất đã cuốc' : it.place ? 'đặt trên nông trại' : it.home ? 'đặt trong nhà' : '';
         this.invInfo = `${it.name} × ${count(id)}` + (it.sell ? ` · bán ${it.sell} xu` : '') + (use ? ` · ${use}${usable ? ' (đã chọn)' : ''}` : '');
         changed();
       });
       c.add([bg, this.fitIcon(cx + cell / 2, cy + cell / 2, it.tex, it.frame, 38), this.add.text(cx + cell - 5, cy + cell - 1, count(id), textLight(12)).setOrigin(1, 1)]);
+      if (on) c.add(box(this, 'ui_sel', cx - 1, cy - 1, cell + 2, cell + 2, 3));
     });
     const iy = gy + gridRows * cell + 6;
-    c.add(this.add.text(x + w / 2 - 60, iy, this.invInfo, { ...text(14, '#ffe9a8'), wordWrap: { width: w - 220 }, align: 'center' }).setOrigin(0.5, 0));
+    c.add(this.add.text(x + w / 2, iy, this.invInfo, { ...text(14, '#ffe9a8'), wordWrap: { width: w - 40 }, align: 'center' }).setOrigin(0.5, 0));
     // Thùng rác: kéo đồ không dùng nữa thả vào đây
-    const tx = x + w - 166, ty = iy - 6;
-    this.trashBox = box(this, 'ui_row', tx, ty, 146, 34, 2);
-    c.add([this.trashBox, this.add.image(tx + 18, ty + 17, 'surv', 'trashcan').setScale(1.5), this.add.text(tx + 34, ty + 17, 'Kéo đồ vào\nđây để bỏ', { ...text(12, '#3d3333'), lineSpacing: -3 }).setOrigin(0, 0.5)]);
-    this.trashRect = new Phaser.Geom.Rectangle(tx - 10, ty - 10, 166, 54);
+    const tx = x + 18, ty = y + h + 8; // góc trái dưới, cạnh nút Đóng
+    this.trashBox = box(this, 'ui_row', tx, ty, 196, 34, 2);
+    c.add([this.trashBox, this.add.image(tx + 18, ty + 17, 'surv', 'trashcan').setScale(1.5), this.add.text(tx + 34, ty + 17, 'Kéo đồ vào đây để bỏ', text(12, '#3d3333')).setOrigin(0, 0.5)]);
+    this.trashRect = new Phaser.Geom.Rectangle(tx - 10, ty - 10, 216, 54);
     // Chế tạo (phân trang theo chỗ trống còn lại)
     const all = craftRows();
     const top = iy + 30;
-    const per = Math.max(1, Math.floor((y + h - top - 36) / 58));
+    const per = Math.max(1, Math.floor((y + h - top - 30) / 58));
     const pages = Math.ceil(all.length / per);
     this.craftPage = Math.min(this.craftPage || 0, pages - 1);
     c.add(this.add.text(x + 24, top, 'Chế tạo', text(19, '#ffd34d')));
@@ -1182,22 +1230,22 @@ export default class UIScene extends Phaser.Scene {
   tabSkills(c, { x, y, w }) {
     const icons = { farming: 'tool_hoe', mining: 'tool_pickaxe', foraging: 'tool_axe', fishing: 'tool_rod', combat: 'tool_sword' };
     Object.entries(SKILLS).forEach(([k, sk], i) => {
-      const ry = y + i * 76;
+      const ry = y + i * 74;
       const lv = skillLv(k);
       c.add(box(this, 'ui_row', x + 18, ry, w - 36, 70, 2));
       c.add(this.fitIcon(x + 50, ry + 35, icons[k], undefined, 40));
-      c.add(this.add.text(x + 84, ry + 6, `${sk.name} — cấp ${lv}`, text(18)));
-      c.add(this.add.rectangle(x + 84, ry + 40, 320, 12, 0x000000, 0.6).setOrigin(0, 0.5));
-      c.add(this.add.rectangle(x + 84, ry + 40, 320 * skillProgress(k), 12, 0x7ad34f).setOrigin(0, 0.5));
-      c.add(this.add.text(x + 414, ry + 40, lv >= 10 ? 'TỐI ĐA' : `${state.skills[k] || 0}/${XP_LEVELS[lv + 1]} XP`, text(12, '#cfcfe0')).setOrigin(0, 0.5));
-      c.add(this.add.text(x + 84, ry + 50, sk.perk, text(12, '#ffe9a8')));
+      c.add(this.add.text(x + 84, ry + 3, `${sk.name} — cấp ${lv}`, text(18)));
+      c.add(this.add.rectangle(x + 84, ry + 36, 320, 12, 0x33231f).setOrigin(0, 0.5));
+      c.add(this.add.rectangle(x + 86, ry + 36, 316 * skillProgress(k), 8, 0x7fae4a).setOrigin(0, 0.5));
+      c.add(this.add.text(x + 414, ry + 36, lv >= 10 ? 'TỐI ĐA' : `${state.skills[k] || 0}/${XP_LEVELS[lv + 1]} XP`, text(12, '#cfcfe0')).setOrigin(0, 0.5));
+      c.add(this.add.text(x + 84, ry + 43, sk.perk, text(12, '#ffe9a8')));
     });
   }
 
   tabSocial(c, { x, y, w, h }) {
     const ids = Object.keys(NPCS);
     const perCol = Math.ceil(ids.length / 2);
-    const rowH = Math.min(64, Math.floor((h - (state.animals.length ? 30 : 0)) / perCol));
+    const rowH = Math.min(66, Math.floor((h - (state.animals.length ? 30 : 0)) / perCol));
     const cw = (w - 36) / 2;
     ids.forEach((id, i) => {
       const n = NPCS[id];
@@ -1205,10 +1253,11 @@ export default class UIScene extends Phaser.Scene {
       const st = (state.npcs[id] = state.npcs[id] || { pts: 0, talked: false, gifted: false, events: [] });
       c.add(box(this, 'ui_row', rx + 2, ry, cw - 4, rowH - 4, 2));
       c.add(this.fitIcon(rx + 28, ry + (rowH - 4) / 2, `face_${id}`, undefined, rowH - 14));
-      c.add(this.add.text(rx + 54, ry + 3, `${n.name}  ${hearts(st.pts)}`, text(16)));
+      const nt = this.add.text(rx + 58, ry + 1, n.name, text(16));
+      c.add([nt, this.add.text(nt.x + nt.width + 8, ry + 2, hearts(st.pts), { ...text(15), color: '#c4402f' })]);
       c.add(this.add.text(rx + cw - 12, ry + 4, `${st.talked ? '✓' : '○'} nói  ${st.gifted ? '✓' : '○'} quà`, text(12, st.talked ? '#9be07a' : '#cfcfe0')).setOrigin(1, 0));
       const loves = n.loves.map((l) => ITEMS[l]?.name).filter(Boolean).join(', ');
-      c.add(this.add.text(rx + 54, ry + 24, `SN: ${birthdayText(id)} · Thích: ${loves}`, { ...text(12, '#cfcfe0'), wordWrap: { width: cw - 64 } }));
+      c.add(this.add.text(rx + 58, ry + 20, `Sinh nhật: ${birthdayText(id)}\nThích: ${loves}`, { ...text(12, '#cfcfe0'), lineSpacing: -4 }));
     });
     if (state.animals.length)
       c.add(this.add.text(x + 24, y + perCol * rowH + 4, `Vật nuôi: ${state.animals.map((a) => `${ANIMALS[a.type].name} ${a.name} ${hearts(a.pts)}`).join(' · ')}`, { ...text(13, '#ffe9a8'), wordWrap: { width: w - 48 } }));
@@ -1284,7 +1333,7 @@ export default class UIScene extends Phaser.Scene {
   flyToBag({ x, y, tex, frame, scale }) {
     const b = this.bagBtn;
     if (!b) return;
-    const icon = this.add.image(x, y, tex, frame).setScale(scale).setDepth(160);
+    const icon = this.add.image(x, y, tex, frame).setScale(scale).setDepth(160); // cùng hình với món vừa nhặt trên bản đồ
     const mx = (x + b.x) / 2 + 60, my = Math.min(y, b.y) - 40; // đi theo đường cong
     const curve = new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(x, y), new Phaser.Math.Vector2(mx, my), new Phaser.Math.Vector2(b.x, b.y));
     const t = { v: 0 };
@@ -1301,6 +1350,13 @@ export default class UIScene extends Phaser.Scene {
         this.tweens.add({ targets: b, scale: { from: 1.15, to: 1 }, duration: 220, ease: 'Back.easeOut' });
       },
     });
+  }
+
+  // Mở bảng: hiện lên mượt (chỉ lúc mở, không phải mỗi lần vẽ lại)
+  popIn(c) {
+    if (!c) return;
+    c.setAlpha(0).setY(14);
+    this.tweens.add({ targets: c, alpha: 1, y: 0, duration: 150, ease: 'Quad.easeOut' });
   }
 
   showGain(id, n) {
@@ -1364,15 +1420,16 @@ export default class UIScene extends Phaser.Scene {
     if (!STORES[key] && !state.storage[key]) state.storage[key] = {};
     this.storageKey = key;
     this.setModal('storage');
-    sfx('click', 0.3);
+    sfx('open', 0.5);
     this.renderStorage();
+    this.popIn(this.panelC);
   }
 
   renderStorage() {
     this.panelC?.destroy();
     const store = this.getStore() || {};
     const isStore = !!STORES[this.storageKey];
-    const w = 760, h = this.H - 20, x = (this.W - w) / 2, y = 10;
+    const w = 780, h = this.H - 20, x = (this.W - w) / 2, y = 10;
     const c = (this.panelC = this.add.container(0, 0).setDepth(200));
     this.modalBg(c);
     c.add(box(this, 'ui_frame', x, y, w, h));
@@ -1400,7 +1457,7 @@ export default class UIScene extends Phaser.Scene {
     const by = y + 76 + 3 * cell + 12;
     c.add(this.add.text(x + 24, by, `Túi đồ (${bagIds.length}/${bagSize} ô)`, text(16, '#ffd34d')));
     grid(by + 26, bagIds, bagSize, 'bag');
-    const fy = y + h - 32;
+    const fy = y + h - 38;
     c.add(this.button(x + w / 2 - 230, fy, isStore ? 'Cất hết vào kho' : 'Cất hết nông sản', () => this.depositProduce(), 200));
     if (isStore) {
       const up = STORES[this.storageKey].upgrade[state.stores[this.storageKey].lv];

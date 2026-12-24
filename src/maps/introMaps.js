@@ -4,6 +4,7 @@
 //   'beach' — bình minh: trôi dạt vào bãi cát, Ông Walter (trưởng làng) tìm thấy, hỏi chuyện → vào làng tham quan
 //  UIScene bật chế độ phim (khung đen trên/dưới, chữ kể chuyện, nút Bỏ qua) qua bus 'cine'.
 // ============================================================
+import { NPC_FOOT } from '../heroLook.js';
 import Phaser from 'phaser';
 import { TILE } from '../config.js';
 import { state, bus, save, ui, changed } from '../state.js';
@@ -223,7 +224,7 @@ export function playBeach(s) {
   const cam = s.cameras.main;
   cam.setZoom(3.3);
   // nằm bất tỉnh trên tấm ván, trôi từ ngoài khơi vào bờ
-  p.setFrame(29 * 8 + 7).setFlipX(false);
+  p.setFrame(32 * 8 + 5).setFlipX(false);
   p.anims.stop();
   const plank = s.add.rectangle(p.x, p.y + 6, 34, 6, 0x7a5232).setStrokeStyle(1, 0x2a1a12).setDepth(p.depth - 1);
   const at = (ms, fn) => s.time.delayedCall(ms, () => !s.introDone && fn());
@@ -237,7 +238,7 @@ export function playBeach(s) {
   });
   at(7600, () => {
     snd('bird', 0.5);
-    const nam = s.add.sprite(4 * TILE, 9 * TILE, 'npc_nam', 16).setOrigin(0.5, 1).play('npc_nam_right');
+    const nam = s.add.sprite(4 * TILE, 9 * TILE, 'npc_nam', 32).setOrigin(0.5, NPC_FOOT).setScale(0.5).play('npc_nam_right');
     s.fx.followShadow(nam, 13, -1);
     cam.stopFollow();
     cam.pan(11 * TILE, 8 * TILE, 1400, 'Sine.easeInOut');

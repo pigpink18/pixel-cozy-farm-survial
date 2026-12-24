@@ -1,7 +1,7 @@
 """Dân làng dựng từ cùng thân người Pixel Crawler Body_A với nhân vật chính (tools/make_hero.py):
 mỗi người một kiểu tóc / màu tóc / quần áo theo nghề. Xuất đúng bố cục cũ (tools/make_npcs.py):
   public/assets/fp/npc_<id>.png       khung 32x32, 4 cột: hàng 0–3 đi (xuống, lên, trái, phải), 4–7 đứng
-  public/assets/fp/npc_<id>_face.png  chân dung 22x22 cho hộp thoại
+  (chân dung hộp thoại: tools/make_portraits.py)
 Chạy: python3 tools/make_npcs_pc.py
 """
 import os
@@ -55,11 +55,6 @@ def main():
             for c, f in enumerate(fs[:4]):
                 sheet.alpha_composite(f, (c * 32, r * 32))
         sheet.save(os.path.join(OUT, f'npc_{nid}.png'))
-        # chân dung 22x22: đầu + vai nhìn thẳng trên nền màu riêng
-        face = Image.new('RGBA', (22, 22), bg + (255,))
-        head = idle['Down'][0].crop((8, 0, 24, 20))
-        face.alpha_composite(head, (3, 3))
-        face.save(os.path.join(OUT, f'npc_{nid}_face.png'))
         print('saved', nid)
     mh.HAIR_STYLE = 'short'
 

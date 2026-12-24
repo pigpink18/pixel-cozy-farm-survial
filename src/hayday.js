@@ -22,7 +22,7 @@ export function farmProgress() {
 }
 // Tên những thứ mở khoá ở đúng cấp lv
 export function unlocksAt(lv) {
-  const name = (id) => ITEMS[id]?.name || BUILDINGS[id]?.name || ANIMALS[id]?.name || { bag: 'Ba lô lớn', rod: 'Cần câu', quarry: 'Bãi phế liệu (cuối đường phía đông trại)', deepcave: 'Tầng hầm sâu ở Bãi phế liệu', home2: 'Nâng cấp nhà gỗ rộng (Xưởng mộc)', home3: 'Nâng cấp nhà lớn (Xưởng mộc)' }[id] || id;
+  const name = (id) => ITEMS[id]?.name || BUILDINGS[id]?.name || ANIMALS[id]?.name || { bag: 'Ba lô lớn', rod: 'Cần câu', quarry: 'Bãi phế liệu (cuối đường phía đông trại)', deepcave: 'Hầm mỏ sâu ở Bãi phế liệu', home2: 'Nâng cấp nhà gỗ rộng (Xưởng mộc)', home3: 'Nâng cấp nhà lớn (Xưởng mộc)' }[id] || id;
   return [
     ...Object.entries(UNLOCK_LEVEL).filter(([, l]) => l === lv).map(([id]) => name(id)),
     ...Object.values(FACTORIES).filter((f) => f.level === lv).map((f) => f.name),

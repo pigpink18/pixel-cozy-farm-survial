@@ -1,10 +1,11 @@
 // ============================================================
-//  Đồ trang trí ngoài trời: giếng, đèn đường, ghế, sạp chợ, đài phun nước,
+//  Đồ trang trí ngoài trời: giếng, đuốc cây, ghế, sạp đổi đồ, luống rau chung, giàn phơi,
 //  bù nhìn, hộp thư, củi, hoa dại, cỏ cao, nấm, khúc gỗ, lá sen, lau sậy...
 //  Hình vẽ bằng tools/make_props.py (atlas 'props').
 // ============================================================
 import Phaser from 'phaser';
 import { TILE } from '../config.js';
+import { nightFactor } from '../fx.js';
 import { state, toast, changed, sfx, addItem, roomFor, bus } from '../state.js';
 import { basePanel } from '../survivalPanels.js';
 import { dayNum } from '../survival.js';
@@ -39,6 +40,7 @@ export function prop(s, name, tx, ty, o = {}) {
   for (const [x, y] of tiles) s.removeDecor(key(x, y));
   if (solid) {
     img.shadowObj = s.fx.shadow(img.x, (ty + 1) * TILE - 1, Math.min(img.width + 2, w * TILE + 6));
+    s.fx.cast(img);
     img.wallObj = s.addWall(tx * TILE + 2, (ty - rows + 1) * TILE + 4, w * TILE - 4, rows * TILE - 6);
     img.tiles = tiles;
   }
@@ -47,9 +49,24 @@ export function prop(s, name, tx, ty, o = {}) {
   return img;
 }
 
+// Đuốc cây ven đường: tự thắp khi trời sập tối (hoặc mưa giông tối trời), ban ngày để tắt
 function lamp(s, tx, ty) {
-  const img = prop(s, 'lamp', tx, ty, { label: 'Đèn đường' });
-  if (img) s.fx.light(img.x, img.y - 33, 46);
+  const img = prop(s, 'torch_off', tx, ty, { tex: 'village', label: 'Đuốc cây — thắp lên khi trời tối' });
+  if (!img) return null;
+  const x = img.x, y = img.y - 31;
+  s.fx.light(x, y, 62);
+  const glow = s.add.image(x, y, 'fx_glow').setDisplaySize(26, 26).setTint(0xff7a1c).setBlendMode('ADD').setDepth(9402).setAlpha(0);
+  let f = (tx * 3 + ty) % 4, lit = null;
+  s.time.addEvent({
+    delay: 130 + ((tx * 7 + ty) % 5) * 12, loop: true,
+    callback: () => {
+      if (!img.active) return void (glow.active && glow.destroy());
+      const on = nightFactor() > 0.03 || state.time < 6 * 60 + 30;
+      if (on) img.setFrame(`torch${(f = (f + 1) % 4)}`), glow.setAlpha(0.25 + Math.random() * 0.12);
+      else if (lit !== false) img.setFrame('torch_off'), glow.setAlpha(0);
+      lit = on;
+    },
+  });
   return img;
 }
 
@@ -75,9 +92,8 @@ function decorStatic(fn) {
 function small(s, name, x, y, flip) {
   const k = key(x, y);
   if (s.decor.has(k)) return;
-  const tex = s.textures.get('props').has(name) ? 'props' : 'icons'; // nấm mới vẽ trong atlas icons
+  const tex = s.textures.get('flora').has(name) ? 'flora' : 'props'; // hoa, nấm, đá cuội: tools/make_flora.py
   const img = s.add.image(x * TILE + 8, (y + 1) * TILE, tex, name).setOrigin(0.5, 1).setDepth((y + 1) * TILE - 4).setFlipX(!!flip);
-  if (tex === 'icons') img.setScale(0.8);
   if (name === 'mush_glow') {
     // nấm phát quang: nhấp nháy xanh + có ánh sáng ban đêm
     s.tweens.add({ targets: img, alpha: { from: 1, to: 0.65 }, yoyo: true, repeat: -1, duration: 900 + (x * 37 % 400) });
@@ -263,7 +279,7 @@ export function waterside(s, seed) {
     const [x, y] = k.split(',').map(Number);
     let inner = true;
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (!W.has(key(x + dx, y + dy))) inner = false;
-    if (!winter && inner && r() < 0.13) {
+    if (!winter && inner && r() < 0.2) {
       const lily = s.add.image(x * TILE + 4 + r() * 8, y * TILE + 4 + r() * 8, 'props', r() < 0.3 ? 'lily1' : 'lily0').setDepth(-845).setFlipX(r() < 0.5);
       s.tweens.add({ targets: lily, y: lily.y + 0.8, yoyo: true, repeat: -1, duration: 1600 + r() * 900, ease: 'Sine.easeInOut' });
     }
@@ -271,7 +287,7 @@ export function waterside(s, seed) {
     if (winter) continue;
     for (const [dx, dy] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) {
       const nx = x + dx, ny = y + dy, nk = key(nx, ny);
-      if (W.has(nk) || !s.inMap(nx, ny) || s.blocked.has(nk) || s.isDirt(nx, ny) || s.statics.has(nk) || r() > 0.09) continue;
+      if (W.has(nk) || !s.inMap(nx, ny) || s.blocked.has(nk) || s.isDirt(nx, ny) || s.statics.has(nk) || r() > 0.3) continue;
       const img = small(s, r() < 0.6 ? (r() < 0.5 ? 'reeds0' : 'reeds1') : 'stones', nx, ny, r() < 0.5);
       if (img && dy === -1) img.setDepth((ny + 1) * TILE - 4);
     }
@@ -280,8 +296,9 @@ export function waterside(s, seed) {
 
 // ---------------- Làng ----------------
 export function decorateVillage(s) {
-  // Lửa trại giữa quảng trường (trại người sống sót)
-  const f = prop(s, 'campfire0', 20, 15, { tex: 'surv', onPath: true, label: 'Lửa trại — mọi người quây quần mỗi tối' });
+  const V = { tex: 'village' }, U = { tex: 'surv' };
+  // Quảng trường: lửa trại, nồi canh chung, ghế ngồi quây quanh
+  const f = prop(s, 'campfire0', 30, 20, { ...U, onPath: true, label: 'Lửa trại — mọi người quây quần mỗi tối' });
   if (f) {
     let fr = 0;
     s.time.addEvent({ delay: 180, loop: true, callback: () => f.active && f.setFrame(`campfire${(fr = 1 - fr)}`) });
@@ -289,46 +306,70 @@ export function decorateVillage(s) {
     const glow = s.add.image(f.x, f.y - 8, 'fx_glow').setDisplaySize(60, 60).setTint(0xff9a40).setBlendMode(1).setDepth(9300).setAlpha(0.35);
     s.tweens.add({ targets: glow, alpha: 0.2, yoyo: true, repeat: -1, duration: 300 });
   }
-  // Lều, tháp canh, bao cát ở cổng
-  for (const [x, y, k] of [[22, 20, 'tent_green'], [26, 20, 'tent_tan'], [36, 20, 'tent_green'], [40, 20, 'tent_tan'], [28, 5, 'tent_tan']]) prop(s, k, x, y, { tex: 'surv', w: 3, label: 'Lều của người sống sót' });
-  prop(s, 'watchtower', 1, 14, { tex: 'surv', w: 2, label: 'Tháp canh của trại' });
-  for (const [x, y] of [[16, 32], [22, 32], [1, 9], [1, 14]]) prop(s, 'sandbags', x, y, { tex: 'surv', w: 2, label: 'Bao cát' });
-  prop(s, 'barricade', 23, 31, { tex: 'surv', w: 2, label: 'Cổng nam → Thị trấn bỏ hoang (nguy hiểm!)' });
-  prop(s, 'car_red', 44, 4, { tex: 'surv', w: 3, label: 'Xe hỏng' });
-  prop(s, 'tires', 48, 11, { tex: 'surv', label: 'Lốp xe' });
-  for (const [x, y] of [[16, 15], [23, 15]]) prop(s, 'bench', x, y, { w: 2, onPath: true, label: 'Ghế đá công viên' });
-  // Đèn đường quanh quảng trường & dọc phố
-  for (const [x, y] of [[14, 13], [26, 12], [14, 17], [26, 17], [11, 8], [24, 8], [37, 8], [8, 13], [30, 15], [38, 15], [18, 29], [22, 29], [35, 23], [3, 13]]) lamp(s, x, y);
-  // Phố chợ: 3 sạp, thùng & thùng tô nô xen giữa
-  prop(s, 'stall_red', 27, 11, { w: 3, label: 'Sạp rau củ — phiên chợ sáng' });
-  prop(s, 'stall_green', 31, 11, { w: 3, label: 'Sạp trái cây' });
-  prop(s, 'stall_blue', 35, 11, { w: 3, label: 'Sạp cá & hải sản' });
-  prop(s, null, 30, 11, { tex: 'shop_barrel', label: 'Thùng gỗ' });
-  prop(s, null, 34, 11, { tex: 'shop_crate', label: 'Thùng hàng' });
-  prop(s, 'cart', 38, 12, { w: 2, label: 'Xe đẩy chở rau' });
-  // Giếng làng, củi, rơm
-  prop(s, 'well', 8, 17, { w: 2, label: 'Giếng làng — nước mát lắm' });
-  prop(s, 'woodpile', 14, 21, { w: 2, label: 'Đống củi của Xưởng mộc' });
-  prop(s, 'haybale', 26, 21, { label: 'Rơm cho bò' });
-  prop(s, 'haybale', 27, 22, { label: 'Rơm cho bò' });
-  // Bồn hoa, chậu hoa, ghế ven ao, biển chỉ đường
-  for (const [x, y, k] of [[6, 8, 'planter_warm'], [27, 16, 'planter_cool'], [42, 15, 'planter_warm'], [10, 19, 'planter_cool']]) prop(s, k, x, y, { w: 2, label: 'Bồn hoa' });
-  for (const [x, y, k] of [[13, 8, 'pot_red'], [22, 8, 'pot_yellow'], [29, 8, 'pot_red'], [36, 8, 'pot_yellow']]) prop(s, k, x, y, { label: 'Chậu hoa' });
-  prop(s, 'bench', 47, 24, { w: 2, label: 'Ghế ngắm ao' });
-  prop(s, 'signpost', 2, 10, { label: '← Nông trại · Quảng trường →' });
-  for (const [x, y] of [[9, 7], [43, 9], [12, 24], [46, 20]]) prop(s, 'mailbox', x, y, { label: 'Hộp thư' });
+  prop(s, 'cookpot', 32, 19, { ...V, w: 2, onPath: true, label: 'Nồi canh chung — ai cũng có phần' });
+  for (const [x, y] of [[26, 20], [34, 21]]) prop(s, 'bench', x, y, { w: 2, onPath: true, label: 'Ghế gỗ quanh lửa trại' });
+  prop(s, 'well', 25, 27, { w: 2, label: 'Giếng làng — nguồn nước sạch duy nhất' });
+  // Phố chợ dọc phố chính
+  prop(s, 'stall_red', 40, 17, { w: 3, label: 'Sạp đổi rau củ — có gì đổi nấy' });
+  prop(s, 'stall_green', 44, 17, { w: 3, label: 'Sạp đổi trái cây, hạt giống' });
+  prop(s, 'stall_blue', 53, 17, { w: 3, label: 'Sạp cá khô, đồ nhặt được' });
+  prop(s, null, 43, 17, { tex: 'shop_barrel', label: 'Thùng gỗ' });
+  prop(s, null, 47, 17, { tex: 'shop_crate', label: 'Thùng hàng' });
+  prop(s, 'cart', 20, 17, { w: 2, label: 'Xe đẩy chở rau' });
+
+  // ---- Sân từng nhà: đồ đạc đúng tính chủ nhà ----
+  // Martha trồng hoa · Frank thợ mộc · Emily vườn rau · Jack có con nhỏ, gác cổng · George thợ mỏ · Walter câu cá · Rosa nấu ăn
+  for (const [x, y] of [[10, 12], [38, 12], [56, 12], [50, 27], [6, 42], [20, 42], [40, 42]]) prop(s, 'mailbox', x, y, { label: 'Hòm thư gỗ' });
+  prop(s, 'planter_warm', 5, 12, { w: 2, label: 'Bồn hoa của Bà Martha' });
+  prop(s, 'woodpile', 39, 12, { w: 2, label: 'Củi Chú Frank chẻ sẵn' });
+  prop(s, 'vegbed', 51, 12, { ...V, w: 2, label: 'Luống rau của Cô Emily' });
+  prop(s, 'clothesline', 51, 27, { ...V, w: 3, label: 'Dây phơi đồ của Bé Timmy' });
+  prop(s, 'tires', 57, 27, { ...U, label: 'Lốp xe — xích đu của Bé Timmy đang làm dở' });
+  prop(s, null, 7, 42, { tex: 'shop_barrel', label: 'Thùng đồ nghề thợ mỏ' });
+  prop(s, null, 8, 42, { tex: 'shop_crate', label: 'Thùng sắt vụn' });
+  prop(s, 'dryrack', 42, 42, { ...V, w: 2, label: 'Giàn phơi cá của Ông Walter' });
+  prop(s, 'vegbed', 21, 42, { ...V, w: 2, label: 'Rau thơm của Chị Rosa' });
+  prop(s, 'pot_red', 27, 42, { label: 'Chậu ớt' });
+  prop(s, null, 16, 27, { tex: 'shop_crate', label: 'Đồ đạc chủ cũ để lại' });
+  // Sân cửa hàng
+  prop(s, 'pot_red', 15, 12, { label: 'Chậu hoa' });
+  prop(s, 'pot_yellow', 21, 12, { label: 'Chậu hoa' });
+  prop(s, 'woodpile', 12, 26, { w: 2, label: 'Đống củi của Xưởng mộc' });
+  for (const [x, y] of [[40, 26], [48, 26], [48, 25]]) prop(s, 'haybale', x, y, { label: 'Rơm cho bò' });
+
+  // Vườn rau chung: luống thẳng hàng, bạt hứng nước mưa, bù nhìn
+  for (const y of [37, 39, 41]) for (const x of [15, 17]) prop(s, 'vegbed', x, y, { ...V, w: 2, label: 'Luống rau chung của làng' });
+  prop(s, 'scarecrow', 14, 38, { label: 'Bù nhìn canh vườn chung' });
+  prop(s, 'raincatch', 15, 33, { ...V, w: 2, label: 'Bạt hứng nước mưa' });
+  prop(s, 'raincatch', 57, 32, { ...V, w: 2, label: 'Bạt hứng nước mưa' });
+  // Khu lều người mới tới
+  for (const [x, y, k] of [[34, 34, 'tent_green'], [34, 37, 'tent_tan'], [34, 41, 'tent_green']]) prop(s, k, x, y, { ...U, w: 3, label: 'Lều của người mới tới' });
+  prop(s, 'clothesline', 36, 43, { ...V, w: 3, label: 'Dây phơi đồ vá' });
+  // Ao
+  prop(s, 'bench', 52, 42, { w: 2, label: 'Ghế ngắm ao' });
+  prop(s, 'dryrack', 56, 42, { ...V, w: 2, label: 'Giàn phơi cá khô, thịt khô' });
+
+  // Phòng thủ: cọc nhọn, tháp canh, bao cát ở ba cổng
+  for (const [x, y] of [[1, 13], [2, 13], [3, 13], [1, 16], [2, 16], [58, 13], [59, 13], [60, 17], [61, 17], [62, 17], [27, 47], [28, 47], [29, 47], [32, 47], [33, 47], [34, 47]]) prop(s, 'palisade', x, y, { ...V, label: 'Hàng rào cọc nhọn — cả làng cùng dựng' });
+  prop(s, 'watchtower', 4, 18, { ...U, w: 2, label: 'Tháp canh của trại' });
+  for (const [x, y] of [[26, 46], [34, 46], [3, 17]]) prop(s, 'sandbags', x, y, { ...U, w: 2, label: 'Bao cát' });
+  prop(s, 'barricade', 32, 46, { ...U, w: 2, label: 'Cổng nam → Thị trấn bỏ hoang (nguy hiểm!)' });
+  prop(s, 'signpost', 5, 16, { label: '← Nông trại · Quảng trường →' });
+
+  // Đuốc hai bên phố, bốn góc quảng trường
+  for (const [x, y] of [[13, 13], [24, 13], [36, 13], [47, 13], [8, 16], [16, 16], [23, 20], [38, 20], [50, 17], [13, 28], [24, 28], [37, 28], [49, 28], [58, 24], [29, 33], [32, 40], [15, 43], [29, 43], [49, 43]]) lamp(s, x, y);
   waterside(s, 31);
-  patches(s, (x, y) => !s.blocked.has(key(x, y)) && !s.isDirt(x, y) && !s.statics.has(key(x, y)), 26, 77, ['wild_yellow', 'wild_purple', 'wild_blue', 'grass0', 'grass1']);
+  patches(s, (x, y) => !s.blocked.has(key(x, y)) && !s.isDirt(x, y) && !s.statics.has(key(x, y)) && !s.statics.has(key(x, y + 1)) && !s.decor.has(key(x, y)), 30, 77, ['wild_yellow', 'wild_blue', 'grass0', 'grass1', 'grass0', 'grass1']);
   // Chó mèo của làng
-  spawnCritter(s, 'cat', 18, 16, 3);
-  spawnCritter(s, 'catorange', 33, 13, 4);
-  spawnCritter(s, 'dogyellow', 9, 13, 4);
-  spawnCritter(s, 'dog', 38, 26, 3);
+  spawnCritter(s, 'cat', 28, 22, 3);
+  spawnCritter(s, 'catorange', 46, 15, 4);
+  spawnCritter(s, 'dogyellow', 12, 15, 4);
+  spawnCritter(s, 'dog', 37, 33, 3);
 }
 
 // ---------------- Nông trại ----------------
 export function decorateFarm(s, isFree) {
-  prop(s, 'mailbox', 12, 8, { label: 'Hộp thư — chưa có thư mới' });
+  prop(s, 'mailbox', 12, 8, { label: 'Hòm thư gỗ — chưa có thư mới' });
   // Bàn chế tạo: chỗ mặc định bị vướng (đất cuốc, đồ đặt) thì thử chỗ khác gần nhà — không bao giờ mất bàn
   const bench = { tex: 'pc_workbench', w: 2, action: () => ({ label: 'Bàn chế tạo — chế đồ & nâng cấp căn cứ', run: () => bus.emit('panel', basePanel) }) };
   [[12, 6], [9, 7], [15, 7], [6, 9], [16, 9], [3, 11], [22, 9]].some(([x, y]) => prop(s, null, x, y, bench));
@@ -343,7 +384,7 @@ export function decorateFarm(s, isFree) {
   prop(s, 'bench', 34, 14, { w: 2, label: 'Ghế ngồi ngắm ao' });
   prop(s, 'haybale', 27, 5, { label: 'Rơm' });
   waterside(s, 17);
-  patches(s, isFree, 40, 55, ['wild_yellow', 'wild_purple', 'wild_blue', 'grass0', 'grass1', 'grass0']);
+  patches(s, isFree, 40, 55, ['wild_yellow', 'wild_purple', 'wild_blue', 'wild_pink', 'grass0', 'grass1', 'grass0']);
 }
 
 // ---------------- Rừng ----------------
@@ -366,7 +407,7 @@ export function decorateForest(s) {
   // rừng nhiều nấm: ăn được khi nấu (mối, sò), nấm rừng, nấm độc; còn nhiễm bệnh thì mọc nấm phát quang
   const infected = (state.zones?.forest?.infection ?? 100) > 0;
   const mush = ['mush_red', 'mush_brown', 'mush_termite', 'mush_oyster', 'mush_termite', 'mush_deathcap', ...(infected ? ['mush_glow', 'mush_glow'] : [])];
-  patches(s, free, 90, 123, [...mush, 'grass0', 'grass1', 'wild_purple', 'wild_yellow', 'stones']);
+  patches(s, free, 90, 123, [...mush, 'grass0', 'grass1', 'wild_purple', 'wild_yellow', 'wild_blue', 'wild_pink', 'stones']);
 }
 
 // ---------------- Chó mèo trong làng / nông trại ----------------
@@ -386,7 +427,7 @@ export function spawnCritter(s, kind, hx, hy, r = 4, opts = {}) {
   let petDay = null;
   let name = null;
   if (opts.name) {
-    name = s.add.text(0, 0, opts.name, { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '30px', color: '#fee1b8', stroke: '#3d3333', strokeThickness: 6 }).setScale(0.25).setOrigin(0.5, 1).setDepth(8900);
+    name = s.add.text(0, 0, opts.name, { fontFamily: 'VT323, AshenGlyphs, monospace', fontSize: '30px', color: '#fee1b8', stroke: '#3d3333', strokeThickness: 6 }).setScale(s.txtK).setOrigin(0.5, 1).setDepth(8900);
     const follow = () => name.active && sprite.active && name.setPosition(sprite.x, sprite.y - 15);
     s.events.on('update', follow);
     s.events.once('shutdown', () => s.events.off('update', follow));

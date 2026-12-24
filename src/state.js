@@ -50,6 +50,7 @@ function newState() {
     intro: SKIP_INTRO ? 'done' : 'start', // start | tour | night | done
     gotTools: SKIP_INTRO,
     roofFixed: SKIP_INTRO,
+    look: null, // tạo hình nhân vật (src/heroLook.js); null = mặc định
     questV: 2, // v2: thêm 3 nhiệm vụ mở đầu ở đầu chuỗi
     mainQuest: SKIP_INTRO ? 3 : 0,
     inv: { seed_carrot: 6, seed_strawberry: 2, seed_potato: 2 },
@@ -249,8 +250,9 @@ export function selected() {
   return { kind, id };
 }
 
-export function sfx(name, volume = 0.5, pitch = 1) {
-  bus.emit('sfx', name, volume, pitch);
+// pan: -1 (trái) … 1 (phải)
+export function sfx(name, volume = 0.5, pitch = 1, pan = 0) {
+  bus.emit('sfx', name, volume, pitch, pan);
 }
 
 export const toolLv = (id) => state.toolLv[id] || 1;

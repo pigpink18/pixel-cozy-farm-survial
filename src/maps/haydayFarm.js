@@ -46,7 +46,7 @@ export function buildHayday(s) {
       });
     } else {
       const sx = p.x + Math.floor(s.textures.getFrame('surv', f.frame).width / TILE / 2);
-      s.add.image(sx * TILE + 8, (p.yB + 1) * TILE, 'nature', 'sign').setOrigin(0.5, 1).setDepth((p.yB + 1) * TILE);
+      s.add.image(sx * TILE + 8, (p.yB + 1) * TILE, 'flora', 'sign').setOrigin(0.5, 1).setDepth((p.yB + 1) * TILE);
       s.addWall(sx * TILE + 3, p.yB * TILE + 8, 10, 8);
       s.statics.set(key(sx, p.yB), () =>
         facBuilding(id)
